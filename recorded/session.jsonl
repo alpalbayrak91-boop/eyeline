@@ -1,0 +1,66 @@
+{"at_ms":0,"dir":"head","source":"live","made":"2026-12-23","ms":93531}
+{"at_ms":1885,"dir":"server","event":{"client_event_id":null,"event_id":"r1","session":{"id":"recorded","object":"realtime.session","status":"waiting","created_at":0,"expires_at":null,"config":{}},"type":"session.created"}}
+{"at_ms":7740,"dir":"server","event":{"client_event_id":null,"event_id":"r2","session":{"id":"recorded","object":"realtime.session","status":"active","created_at":0,"expires_at":null,"config":{}},"type":"session.admitted"}}
+{"at_ms":7741,"dir":"client","event":{"type":"asr.mute"}}
+{"at_ms":7870,"dir":"server","event":{"client_event_id":null,"event_id":"r3","type":"asr.muted"}}
+{"at_ms":12020,"dir":"person","event":{"type":"call","name":"startTurn","args":[]}}
+{"at_ms":12020,"dir":"client","event":{"type":"slr.start"}}
+{"at_ms":12162,"dir":"server","event":{"client_event_id":null,"event_id":"r4","type":"slr.started"}}
+{"at_ms":14106,"dir":"person","event":{"type":"call","name":"stopTurn","args":[]}}
+{"at_ms":14106,"dir":"client","event":{"type":"slr.stop"}}
+{"at_ms":14234,"dir":"server","event":{"client_event_id":null,"event_id":"r5","type":"slr.stopped"}}
+{"at_ms":15211,"dir":"server","event":{"client_event_id":null,"confidence":0.6272133217955568,"event_id":"r6","item_id":"r7","segments":[{"end":2,"id":"r8","start":0.3,"text":"Hi, nice to meet you."}],"text":"Hi, nice to meet you.","type":"slr.transcript.done"}}
+{"at_ms":19977,"dir":"person","event":{"type":"call","name":"pick","args":["close"]}}
+{"at_ms":23980,"dir":"person","event":{"type":"call","name":"pick","args":["hold_on"]}}
+{"at_ms":28514,"dir":"client","event":{"type":"asr.unmute"}}
+{"at_ms":28653,"dir":"server","event":{"client_event_id":null,"event_id":"r9","type":"asr.unmuted"}}
+{"at_ms":31402,"dir":"server","event":{"client_event_id":null,"event_id":"r10","item_id":"r11","segments":[{"end":27.54,"id":"r12","start":27.48,"text":"Can"}],"text":"Can","type":"asr.transcript.delta"}}
+{"at_ms":31503,"dir":"server","event":{"client_event_id":null,"event_id":"r13","item_id":"r11","segments":[{"end":27.72,"id":"r14","start":27.48,"text":"Can you"}],"text":"Can you","type":"asr.transcript.delta"}}
+{"at_ms":31616,"dir":"server","event":{"client_event_id":null,"event_id":"r15","item_id":"r11","segments":[{"end":27.78,"id":"r16","start":27.48,"text":"Can you add"}],"text":"Can you add","type":"asr.transcript.delta"}}
+{"at_ms":31648,"dir":"person","event":{"type":"housemate_end"}}
+{"at_ms":31838,"dir":"server","event":{"client_event_id":null,"event_id":"r17","item_id":"r11","segments":[{"end":28.08,"id":"r18","start":27.48,"text":"Can you add mil"}],"text":"Can you add mil","type":"asr.transcript.delta"}}
+{"at_ms":31954,"dir":"server","event":{"client_event_id":null,"event_id":"r19","item_id":"r11","segments":[{"end":28.2,"id":"r20","start":27.48,"text":"Can you add milk"}],"text":"Can you add milk","type":"asr.transcript.delta"}}
+{"at_ms":32057,"dir":"server","event":{"client_event_id":null,"event_id":"r21","item_id":"r11","segments":[{"end":28.26,"id":"r22","start":27.48,"text":"Can you add milk to"}],"text":"Can you add milk to","type":"asr.transcript.delta"}}
+{"at_ms":32168,"dir":"server","event":{"client_event_id":null,"event_id":"r23","item_id":"r11","segments":[{"end":28.38,"id":"r24","start":27.48,"text":"Can you add milk to the"}],"text":"Can you add milk to the","type":"asr.transcript.delta"}}
+{"at_ms":32280,"dir":"server","event":{"client_event_id":null,"event_id":"r25","item_id":"r11","segments":[{"end":28.5,"id":"r26","start":27.48,"text":"Can you add milk to the list"}],"text":"Can you add milk to the list","type":"asr.transcript.delta"}}
+{"at_ms":32499,"dir":"server","event":{"client_event_id":null,"event_id":"r27","item_id":"r11","segments":[{"end":28.8,"id":"r28","start":27.48,"text":"Can you add milk to the list?"}],"text":"Can you add milk to the list?","type":"asr.transcript.done"}}
+{"at_ms":32708,"dir":"server","event":{"client_event_id":null,"event_id":"r29","item_id":"r30","segments":[{"end":28.98,"id":"r31","start":28.92,"text":"Wh"}],"text":"Wh","type":"asr.transcript.delta"}}
+{"at_ms":32814,"dir":"server","event":{"client_event_id":null,"event_id":"r32","item_id":"r30","segments":[{"end":29.1,"id":"r33","start":28.92,"text":"What"}],"text":"What","type":"asr.transcript.delta"}}
+{"at_ms":32921,"dir":"server","event":{"client_event_id":null,"event_id":"r34","item_id":"r30","segments":[{"end":29.28,"id":"r35","start":28.92,"text":"What time"}],"text":"What time","type":"asr.transcript.delta"}}
+{"at_ms":33150,"dir":"server","event":{"client_event_id":null,"event_id":"r36","item_id":"r30","segments":[{"end":29.46,"id":"r37","start":28.92,"text":"What time will"}],"text":"What time will","type":"asr.transcript.delta"}}
+{"at_ms":33249,"dir":"server","event":{"client_event_id":null,"event_id":"r38","item_id":"r30","segments":[{"end":29.64,"id":"r39","start":28.92,"text":"What time will you"}],"text":"What time will you","type":"asr.transcript.delta"}}
+{"at_ms":33364,"dir":"server","event":{"client_event_id":null,"event_id":"r40","item_id":"r30","segments":[{"end":29.76,"id":"r41","start":28.92,"text":"What time will you be"}],"text":"What time will you be","type":"asr.transcript.delta"}}
+{"at_ms":33583,"dir":"server","event":{"client_event_id":null,"event_id":"r42","item_id":"r30","segments":[{"end":30,"id":"r43","start":28.92,"text":"What time will you be home?"}],"text":"What time will you be home?","type":"asr.transcript.done"}}
+{"at_ms":37656,"dir":"client","event":{"type":"asr.mute"}}
+{"at_ms":37790,"dir":"server","event":{"client_event_id":null,"event_id":"r44","type":"asr.muted"}}
+{"at_ms":40775,"dir":"person","event":{"type":"call","name":"startTurn","args":[]}}
+{"at_ms":40776,"dir":"client","event":{"type":"slr.start"}}
+{"at_ms":40925,"dir":"server","event":{"client_event_id":null,"event_id":"r45","type":"slr.started"}}
+{"at_ms":43289,"dir":"server","event":{"client_event_id":null,"event_id":"r46","item_id":"r47","segments":[{"end":1.8,"id":"r48","start":0,"text":"I added that."}],"text":"I added that.","type":"slr.transcript.delta"}}
+{"at_ms":43742,"dir":"server","event":{"client_event_id":null,"event_id":"r49","item_id":"r47","segments":[{"end":2.2,"id":"r50","start":0,"text":"I added that."}],"text":"I added that.","type":"slr.transcript.delta"}}
+{"at_ms":44072,"dir":"person","event":{"type":"call","name":"stopTurn","args":[]}}
+{"at_ms":44072,"dir":"client","event":{"type":"slr.stop"}}
+{"at_ms":44200,"dir":"server","event":{"client_event_id":null,"event_id":"r51","type":"slr.stopped"}}
+{"at_ms":45330,"dir":"server","event":{"client_event_id":null,"event_id":"r52","item_id":"r47","segments":[{"end":3.2,"id":"r53","start":0.3,"text":"Add that and tell him I'll be late."}],"text":"Add that and tell him I'll be late.","type":"slr.transcript.done"}}
+{"at_ms":49675,"dir":"person","event":{"type":"call","name":"pick","args":["say"]}}
+{"at_ms":51505,"dir":"person","event":{"type":"speech_end"}}
+{"at_ms":56927,"dir":"person","event":{"type":"call","name":"pick","args":["close"]}}
+{"at_ms":62380,"dir":"person","event":{"type":"call","name":"startTurn","args":[]}}
+{"at_ms":62381,"dir":"client","event":{"type":"slr.start"}}
+{"at_ms":62549,"dir":"server","event":{"client_event_id":null,"event_id":"r54","type":"slr.started"}}
+{"at_ms":64929,"dir":"server","event":{"client_event_id":null,"event_id":"r55","item_id":"r56","segments":[{"end":1.6,"id":"r57","start":0,"text":"That's Pennsylvania."}],"text":"That's Pennsylvania.","type":"slr.transcript.delta"}}
+{"at_ms":65475,"dir":"person","event":{"type":"call","name":"stopTurn","args":[]}}
+{"at_ms":65475,"dir":"client","event":{"type":"slr.stop"}}
+{"at_ms":65483,"dir":"server","event":{"client_event_id":null,"event_id":"r58","item_id":"r56","segments":[{"end":2.033,"id":"r59","start":0,"text":"That's a parable."}],"text":"That's a parable.","type":"slr.transcript.delta"}}
+{"at_ms":65603,"dir":"server","event":{"client_event_id":null,"event_id":"r60","type":"slr.stopped"}}
+{"at_ms":66551,"dir":"server","event":{"client_event_id":null,"event_id":"r61","item_id":"r56","segments":[{"end":2.933,"id":"r62","start":0.3,"text":"The spare key is in the blue bowl."}],"text":"The spare key is in the blue bowl.","type":"slr.transcript.done"}}
+{"at_ms":71255,"dir":"person","event":{"type":"call","name":"pick","args":["save_note"]}}
+{"at_ms":76715,"dir":"person","event":{"type":"call","name":"pick","args":["close"]}}
+{"at_ms":82022,"dir":"person","event":{"type":"call","name":"startTurn","args":[]}}
+{"at_ms":82022,"dir":"client","event":{"type":"slr.start"}}
+{"at_ms":82165,"dir":"server","event":{"client_event_id":null,"event_id":"r63","type":"slr.started"}}
+{"at_ms":84322,"dir":"server","event":{"client_event_id":null,"event_id":"r64","item_id":"r65","segments":[{"end":1.533,"id":"r66","start":0,"text":"Where did you find it?"}],"text":"Where did you find it?","type":"slr.transcript.delta"}}
+{"at_ms":84604,"dir":"person","event":{"type":"call","name":"stopTurn","args":[]}}
+{"at_ms":84604,"dir":"client","event":{"type":"slr.stop"}}
+{"at_ms":84732,"dir":"server","event":{"client_event_id":null,"event_id":"r67","type":"slr.stopped"}}
+{"at_ms":85762,"dir":"server","event":{"client_event_id":null,"event_id":"r68","item_id":"r65","segments":[{"end":2.4,"id":"r69","start":0.3,"text":"Where did I put the extra key?"}],"text":"Where did I put the extra key?","type":"slr.transcript.done"}}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eyeline</title>
+<meta name="description" content="A shared home screen for homes that sign and speak.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://ynnhilwrivtbudxppvze.supabase.co https://api.sign-speak.com; base-uri 'none'; form-action 'none'">
+<meta name="eyeline-api" content="https://ynnhilwrivtbudxppvze.supabase.co/functions/v1/eyeline/api">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-status="consent">
+<div id="app"><p class="loading">Opening Eyeline</p></div>
+<noscript>Eyeline needs JavaScript.</noscript>
+<script type="module" src="js/src/ui/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+import { Controller,           } from "../app/controller.js";
+                                                           
+import { countedIds, parseTape, TapeRecorder, tapeDeps } from "../app/tape.js";
+import { rulesInterpreter } from "../app/interpreter.js";
+                                                                   
+import { ClipChannel } from "../channel/clip.js";
+import { MockChannel } from "../channel/mock.js";
+import { asScenario } from "../channel/script.js";
+import { WebRtcChannel } from "../channel/webrtc.js";
+import { ManualClock, systemClock } from "../core/clock.js";
+import { HttpApi } from "../media/api.js";
+import { DirectApi } from "../media/direct.js";
+import { Camera } from "../media/camera.js";
+import { Mixer } from "../media/mixer.js";
+import { ClipRecorder } from "../media/recorder.js";
+import { BrowserStore } from "../media/store.js";
+import { Vision } from "../media/vision.js";
+import { RECORDED_SIGNER } from "../config/recorded.js";
+import { SENTENCES } from "../config/sentences.js";
+import { band } from "./bands.js";
+import { consentCard, entryPage, storedBadge,          } from "./consent.js";
+import { h } from "./dom.js";
+import { HomeScreen } from "./home.js";
+import { mockBand } from "./mock-band.js";
+import { SampleSigner } from "./sample.js";
+
+const root = document.getElementById("app") ;
+const server = new HttpApi(document.querySelector                 ('meta[name="eyeline-api"]') .content);
+/** Set while a visitor uses their own Sign-Speak key. Then nothing at all goes to our server. */
+let own                   = null;
+const api = () => own ?? server;
+const camera = new Camera();
+const mixer = new Mixer("audio/dana.mp3");
+const recorder = new ClipRecorder(() => camera.recorded());
+/**
+ * The part of the address after # is never sent to a server by the browser.
+ * k=code, scenario=name (simulation only), sample=a.mp4,b.mp4 (synthetic signer), tape=1 (offer to save this visit as a recording).
+ */
+const params = new URLSearchParams(location.hash.slice(1));
+/** The code leaves the address bar at once, so that a shared screen or a video does not show it. A reload of this tab still knows it. */
+let code = params.get("k") ?? (history.state                            )?.code ?? "";
+if (params.has("k")) { params.delete("k"); history.replaceState({ code }, "", `${location.pathname}${location.search}${String(params) ? `#${decodeURIComponent(String(params))}` : ""}`); }
+const samples = (params.get("sample") ?? "").split(",").filter((s) => /^[\w-]+\.(?:mp4|webm)$/.test(s));
+const taping = params.get("tape") === "1";
+
+let health                                                 = null;
+let channel                 = null;
+let look                               = "camera";
+let screen                    = null;
+let tape                      = null;
+
+const vision = new Vision(camera.video, (s, aspect) => {
+  // With two people in the picture nobody is cut out.
+  camera.follow(s.faces.length === 1 ? s.faces[0].box : s.faces.length ? { x: 0, y: 0, w: 1, h: 1 } : null);
+  screen?.note(slow ? "This device is slow. Press Sign or Space." : ["Raise your hands to sign", "I see one hand"][s.hands.length] ?? "Both hands in view");
+  if (look === "camera") controller.onSample(s, aspect); },
+  (on) => { slow = on; controller.setSlow(on); });
+let slow = false;
+
+/** The simulation promises that no picture leaves this device, so it sends an empty stand-in for the clip. */
+const clipApi          = {
+  sendClip: (o) => api().sendClip(own || health?.mode === "live" ? o : { ...o, file: new Blob([new Uint8Array(16)], { type: o.file.type }) }),
+  clipResult: (id) => api().clipResult(id),
+};
+
+const deps       = {
+  clock: systemClock, store: new BrowserStore(),
+  api: { session: (o) => api().session(o), beat: (o) => api().beat(o), end: (id) => api().end(id), say: (o) => api().say(o) },
+  interpret: rulesInterpreter, newId: taping ? countedIds() : undefined,
+  openChannel(grant              ) {
+    camera.keep(grant.transport === "webrtc");
+    const mine = own ;
+    if (grant.transport === "webrtc") channel = new WebRtcChannel({ ...(grant.clientSecret ? { clientSecret: grant.clientSecret, iceServers: grant.iceServers } : { door: { call: (offer) => server.call(grant.leaseId, offer), ice: (f) => server.ice(grant.leaseId, f) } }), ...(own ? { hangUp: (id        ) => mine.hangUp(id) } : {}), media: { audio: mixer.open(), video: camera.track() } });
+    else channel = new MockChannel({ clock: systemClock, scenario: asScenario(grant.transport === "mock" ? grant.scenario : ""), onSimSpeech: (cb) => mixer.onHousemate(cb) });
+    return tape ? tape.channel(channel) : channel;
+  },
+  openClips: () => new ClipChannel({ clock: systemClock, api: clipApi, take: () => recorder.take(), code }),
+  onInput: (i) => tape?.input(i),
+  watch: () => void watch(), ownKey: () => !!own,
+  media: {
+    async startCamera() {
+      if (samples.length) { await camera.startSample(`samples/${samples[0]}`); camera.track(); return; }
+      await camera.start();
+      camera.track();
+      screen?.note("Loading. Press Sign or Space until then.");
+      vision.start().catch((e) => {
+        console.warn("Vision models did not load:", e instanceof Error ? e.message : e);
+        // Without head direction nothing can wait for anyone.
+        controller.setFacing(true);
+        screen?.note("I can't follow head direction here. Press Sign or Space.");
+      });
+    },
+    stopCamera() { vision.stop(); recorder.stop(); camera.stop(); },
+    setStreaming: (on, behind) => camera.setStreaming(on, behind), setRecording: (on) => recorder.enable(on),
+    startMic: () => mixer.startMic(), stopMic: () => mixer.stopMic(),
+    playHousemate: (t) => mixer.playHousemate(t), playSpeech: (b) => mixer.playSpeech(b),
+    clipBegin: () => recorder.begin(), clipTake: () => recorder.take(), clipDrop: () => recorder.drop(),
+    stop() { vision.stop(); recorder.stop(); camera.end(); mixer.close(); },
+  },
+};
+const controller             = new Controller(deps);
+const sampleSigner = samples.length ? new SampleSigner(controller, camera, samples) : null;
+
+function setLook(mode             ) { look = mode; if (mode !== "camera") controller.setFacing(mode === "facing"); }
+
+function message(title        , body        ) {
+  root.replaceChildren(h("main", { className: "consent" }, storedBadge(), h("h1", {}, title), h("p", {}, body),
+    h("div", { className: "row" }, h("button", { type: "button", on: { click: showEntry } }, "Try again"), h("button", { type: "button", id: "watch", on: { click: () => void watch() } }, "Watch a recorded session"))));
+}
+
+/** Three ways in. Nothing is asked for and nothing is sent before one of them is chosen. */
+function showEntry() {
+  dropKey(); screen = null; look = "camera";
+  document.body.dataset.status = "consent";
+  root.replaceChildren(entryPage({ onWatch: () => void watch(), onKey: () => void showConsent("key"), onCode: () => void showConsent("code") }));
+}
+function dropKey() { own?.forget(); own = null; }
+/** Hangs up while the key still works, then starts the page anew: nothing of the key is left in memory. */
+async function forgetKey() {
+  await Promise.race([controller.leave(), new Promise((ok) => { setTimeout(ok, 1500); })]);
+  dropKey(); location.reload();
+}
+
+async function showConsent(way     ) {
+  screen = null; look = "camera";
+  document.body.dataset.status = "consent";
+  if (way === "code") {
+    root.replaceChildren(h("p", { className: "loading" }, "Opening Eyeline"));
+    try { health = await server.health(); } catch { health = null; }
+    if (!health?.ready) return message("Access codes don't work right now", "Our server is not reachable or not set up. Your own Sign-Speak key and the recorded session work without it.");
+  } else health = null;
+  const mock = way === "code" && health?.mode === "mock";
+  // While someone reads the page. A failure shows up when the camera starts.
+  void vision.prepare().catch(() => {});
+  root.replaceChildren(consentCard({
+    way, mock, sample: samples.length > 0, askCode: !code && !samples.length, onBack: showEntry,
+    onStart: async ({ camera: useCamera, secret }) => {
+      mixer.open();
+      if (way === "key") {
+        const mine = new DirectApi(secret);
+        try { await mine.check(); } catch (e) { const f = e              ; if (f.code === "bad_key") return "Sign-Speak did not accept this key. Please check it."; if (f.status === 0) return "Sign-Speak can't be reached. Please check the connection."; if (f.status === 403) return "Sign-Speak knows this key but does not allow it here. It has to be a secret key with access to IRIS 5."; }
+        own = mine;
+      } else if (secret) { code = secret; history.replaceState({ code }, ""); }
+      tape = taping ? new TapeRecorder(systemClock, mock ? "mock" : "live") : null;
+      const c = tape ? tape.controls(controller) : controller;
+      const top = h("div", { id: "top-bands" },
+        mock ? mockBand(controller, () => (channel instanceof MockChannel ? channel : null), setLook) : null,
+        own ? band("own-key", "Your own Sign-Speak key is in use.", "It is only in this page's memory.", ["Forget key", () => void forgetKey()]) : null,
+        samples.length ? band("sample", "Synthetic signer: Sign-Speak avatar used as camera input.", "This tests our plumbing. It says nothing about accuracy with real signers.") : null,
+        tape ? band("recorded", "Recording this visit's events.", "No picture and no sound are in the file.", ["Save the recording", saveTape]) : null);
+      screen = new HomeScreen(c, { video: camera.video, topBands: top, mock, onZoom: (on) => camera.setManualZoom(on) });
+      root.replaceChildren(screen.el);
+      screen.render(controller.view());
+      screen.el.querySelector             ("#stage") .focus();
+      void controller.start({ camera: useCamera, guide: !samples.length, code: own ? undefined : code || undefined, scenario: params.get("scenario") ?? undefined });
+      return null;
+    },
+  }));
+}
+
+function saveTape() {
+  const a = h("a", { href: URL.createObjectURL(new Blob([tape .text(new Date().toISOString().slice(0, 10))], { type: "application/x-ndjson" })), download: "session.jsonl" });
+  a.click();
+}
+
+/** The recorded session: the same screens, driven by a file. Asks for nothing and sends nothing. */
+async function watch() {
+  await controller.leave();
+  screen = null;
+  const file = await fetch("recorded/session.jsonl").then((r) => (r.ok ? r.text() : null)).catch(() => null);
+  if (!file) return message("The recorded session did not load", "Please check the connection and try again.");
+  const t = parseTape(file);
+  const live = t.head.source === "live", madeOn = new Date(`${t.head.made}T12:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
+  let over = false;
+  // The recording has its own clock, so that a reader can stop it and go on when they are ready.
+  const clock = new ManualClock(Date.now());
+  let paused = false, skipping = false;
+  let last = performance.now();
+  const timer = setInterval(() => { const now = performance.now(); if (!paused && !skipping) clock.advance(Math.min(200, now - last)); last = now; }, 50);
+  const noteVideo = fetch(RECORDED_SIGNER.video).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  const player             = new Controller(tapeDeps(t, clock, () => player, () => { over = true; end.textContent = "The recording is over."; },
+    () => noteVideo));
+  const end = h("span", {}, `${live ? `Recorded from a live run on ${madeOn}. The signer here is a synthetic avatar. ` : "Simulated recognition. "}Buttons press themselves, the looks away are scripted.`);
+  const leave = () => { void player.leave(); location.reload(); };
+  const pause = h("button", { type: "button", id: "pause", on: { click: () => { paused = !paused; pause.textContent = paused ? "Go on" : "Pause"; } } }, "Pause");
+  const next = h("button", { type: "button", id: "next-step", on: { click: () => void skip() } }, "Next step");
+  /** Runs quickly to the next card, then waits there for as long as the reader wants. */
+  const skip = async () => {
+    if (skipping) return;
+    skipping = true;
+    const now = player.view().card?.id;
+    for (let ms = 0; ms < 30_000 && !over; ms += 50) { clock.advance(50); await new Promise((ok) => { setTimeout(ok); }); const c = player.view().card; if (c && c.id !== now) break; }
+    skipping = false; paused = !over; pause.textContent = paused ? "Go on" : "Pause";
+  };
+  const el = new HomeScreen(player, { video: document.createElement("video"), recorded: true, signer: RECORDED_SIGNER.simulated, topBands: h("div", { id: "top-bands" }, h("div", { className: "band recorded", role: "region", "aria-label": "Recorded session" },
+    h("strong", {}, "Recorded session, not live."), end, pause, next,
+    h("button", { type: "button", id: "replay", on: { click: () => { off(); clearInterval(timer); void player.leave(); void watch(); } } }, "Start over"),
+    h("button", { type: "button", id: "leave-recording", on: { click: leave } }, "Leave the recording"))) });
+  root.replaceChildren(el.el);
+  const off = player.subscribe((v) => { if (!over) el.render(v); });
+  el.el.querySelector             ("#stage") .focus();
+  void player.start({ camera: true, guide: true });
+}
+
+let cameraOn = false;
+controller.subscribe((v) => {
+  // A simulated head direction chosen before the camera was ready applies once it is.
+  if (v.facts.camera !== cameraOn) { cameraOn = v.facts.camera; if (cameraOn && look !== "camera") queueMicrotask(() => setLook(look)); }
+  if (v.phase === "home") screen?.render(v); else if (screen) { code = ""; history.replaceState(null, ""); showEntry(); } // "Erase all" also forgets the access code
+  camera.steady(v.facts.turn !== "none");
+  sampleSigner?.onView(v);
+  // During the visit the simulation reads the sentence of the step, however often someone signs.
+  if (channel instanceof MockChannel) channel.setExpected(({ warmup: SENTENCES.warmup, answer: SENTENCES.answer, note: SENTENCES.note, ask: SENTENCES.ask }                                    )[v.guide]?.sign ?? null);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!screen || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const c = tape ? tape.controls(controller) : controller;
+  const t = e.target               ;
+  if (e.key === "Escape") { const o = controller.view().card?.options.find((x) => x.id === "close" || x.id === "cancel"); if ((!o || t.closest('#panel, [data-key="more"]')) && screen.closePanel()) return; if (o) c.pick(o.id); return; }
+  if (!screen.shortcuts || t.closest("input, select, textarea")) return;
+  if (e.key === " " && !t.closest("button, a, summary")) { e.preventDefault(); c.toggleTurn(); }
+  else if (/^[123]$/.test(e.key)) c.choose(Number(e.key));
+});
+// A judge's link pasted into a tab that is already open only changes the part after #.
+window.addEventListener("hashchange", () => { if (new URLSearchParams(location.hash.slice(1)).has("k")) location.reload(); });
+window.addEventListener("pagehide", () => { void controller.leave(); dropKey(); });
+document.addEventListener("visibilitychange", () => controller.setHidden(document.hidden));
+if (code || samples.length || params.has("scenario")) void showConsent("code"); else showEntry();
