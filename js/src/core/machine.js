@@ -82,7 +82,7 @@ export function mayRecord(f       )          { return mayStream(f) || (f.conn ==
 export const FRAME_WORDS                              = {
   off: "Camera off",
   connecting: "Connecting",
-  away: "Not watching",
+  away: "You are looking away",
   watching: "Ready. Go ahead",
   signing: "Reading your signing",
   reading: "One moment",

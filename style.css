@@ -6,7 +6,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--text); font: 20px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
-h1, h2, p, ul, ol, figure { margin: 0; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 .icon { width: 1.4em; height: 1.4em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .small { font-size: 18px; color: var(--soft); }
@@ -28,14 +28,20 @@ a { color: #9ccbff; }
 .consent { max-width: 1160px; margin: 0 auto; padding: 24px 24px 40px; display: grid; gap: 14px; }
 .consent-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .consent .brand { font-weight: 700; font-size: 26px; }
-.consent .lead { font-size: 30px; line-height: 1.25; }
 .consent h1 { font-size: 22px; margin-bottom: 12px; }
+.consent .lead { font-size: 30px; line-height: 1.25; font-weight: 400; margin: 0; }
 .consent-two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
 .facts { display: grid; gap: 12px; } .facts li { display: flex; gap: 12px; align-items: flex-start; }
 .agree { display: grid; gap: 14px; background: var(--panel); border-radius: 14px; padding: 18px; }
-.entry h1 { font-size: 26px; margin: 8px 0 0; }
+[hidden] { display: none !important; }
+.entry .lead { font-weight: 600; font-size: 26px; } .entry h2 { font-size: 22px; }
+/* What it does, in three small pictures */
+.scene { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.scene li { display: grid; gap: 6px; align-content: start; font-size: 18px; line-height: 1.35; }
+.bubble { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px; border: 2px solid var(--line); border-radius: 12px; font-weight: 600; } .bubble.amber { border: 6px solid var(--amber); padding: 0 8px; }
+.runs { display: grid; gap: 8px; } .runs ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .runs li { display: flex; gap: 10px; align-items: flex-start; font-size: 18px; }
 .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-.way { display: grid; gap: 12px; align-content: start; grid-template-rows: auto 1fr auto; background: var(--panel); border-radius: 14px; padding: 18px; } .way h2 { font-size: 24px; line-height: 1.25; }
+.way { display: grid; gap: 12px; align-content: start; grid-template-rows: auto 1fr auto; background: var(--panel); border-radius: 14px; padding: 18px; } .way h3 { margin: 0; font-size: 22px; line-height: 1.25; }
 .secret { display: grid; gap: 8px; } .secret label { font-weight: 650; } .secret input { width: 100%; border-color: var(--text); } .covered { -webkit-text-security: disc; }
 .problem { color: var(--orange); font-weight: 650; } .problem:empty { display: none; }
 .check { display: flex; gap: 14px; align-items: flex-start; padding: 12px; border: 2px solid var(--line); border-radius: 10px; cursor: pointer; }
@@ -48,7 +54,7 @@ details p, details li { margin-top: 8px; } summary { min-height: 44px; padding: 
 
 /* Home: four regions */
 #home { min-height: 100vh; padding: calc(var(--edge) + 12px); display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "head head" "mock mock" "bands bands" "stage log" "strip strip"; }
-@media (min-width: 1024px) { #home { height: 100vh; } }
+@media (min-width: 1024px) { #home { height: 100vh; height: 100dvh; } }
 header { grid-area: head; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; } header .stored { margin-left: auto; }
 header h1 { font-size: 22px; }
 #top-bands { grid-area: mock; display: grid; gap: 8px; } #top-bands:empty { display: none; } #bands { grid-area: bands; } #bands:empty { display: none; }
@@ -93,7 +99,8 @@ header h1 { font-size: 22px; }
 .card .body { display: grid; gap: 14px; } .card .body:empty, .card .foot:empty { display: none; }
 .card .foot { display: grid; gap: 12px; flex: none; }
 .card h2:focus { outline: none; }
-@media (min-width: 1024px) { #card { min-height: 0; } .card .body { overflow: auto; min-height: 60px; } #heard, #partial, #idle { flex: none; } }
+.kicker { color: var(--soft); font-size: 18px; font-weight: 650; }
+@media (min-width: 1024px) { #card { min-height: 0; } .card .body { overflow: auto; scrollbar-gutter: stable; min-height: 60px; } #heard, #partial, #idle { flex: none; } }
 .card h2 { font-size: 22px; color: var(--soft); display: flex; gap: 10px; align-items: center; }
 .card h2.big { color: var(--text); display: block; }
 .card ul { display: grid; gap: 14px; }
@@ -134,10 +141,24 @@ button.first .n { color: var(--text); }
 .play { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 4px 14px; margin-top: 6px; border-color: var(--blue); font-size: 16px; }
 #log-foot { margin-top: 10px; } #log-foot button { display: flex; gap: 8px; align-items: center; font-size: 16px; min-height: 44px; }
 
+/* A synthetic signer: said at the top of the screen, which never scrolls away, and right above every picture */
+#stand-in { flex-basis: 100%; border: 2px solid var(--orange); border-radius: 10px; padding: 4px 14px; font-size: 18px; line-height: 1.3; }
+.framed { display: grid; } .on-frame { background: var(--orange); color: #14100c; font-size: 16px; line-height: 1.25; font-weight: 650; padding: 3px 10px; border-radius: 8px 8px 0 0; }
+.on-frame + .own, .on-frame + video { border-top-left-radius: 0; border-top-right-radius: 0; }
+#at-the-screen { display: grid; grid-template: "pic story" 1fr "pic keys" auto / auto 1fr; gap: 6px 20px; align-items: end; flex: 1; background: var(--panel); border-radius: 14px; padding: 8px; }
+#at-the-screen figure { width: 184px; grid-area: pic; }
+.story { display: grid; gap: 6px; grid-area: story; } #at-the-screen .row { grid-area: keys; } #at-the-screen button { font-size: 17px; min-height: 44px; padding: 4px 14px; }
+.recorded .card.act .big { font-size: 26px; } .recorded .card.act .foot .big { font-size: 34px; } .recorded #log { overflow: hidden; } .recorded #log-lines { min-height: 0; }
+#at-the-screen .on-frame, #self .on-frame { white-space: nowrap; font-size: 15px; padding: 3px 8px; } .recorded .card.playback .own { max-height: max(100px, calc(100vh - 630px)); }
+.picture { position: relative; aspect-ratio: 4 / 3; background: #8b8e92; border-radius: 0 0 8px 8px; overflow: hidden; display: grid; place-items: center; }
+.picture img, .picture video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.looks-away { color: #101418; font-weight: 650; display: grid; justify-items: center; font-size: 18px; }
+.now { font-size: 26px; line-height: 1.25; }
+
 /* Bottom strip */
 #self { width: 330px; display: flex; gap: 10px; align-items: end; }
 #self[hidden] { display: none; }
-#self video { width: 160px; flex: none; aspect-ratio: 4 / 3; object-fit: contain; background: #000; transform: scaleX(-1); border-radius: 10px; display: block; }
+#self video { width: 160px; aspect-ratio: 4 / 3; object-fit: contain; background: #000; transform: scaleX(-1); border-radius: 10px; display: block; }
 #self figcaption { font-size: 17px; line-height: 1.25; display: grid; gap: 4px; } #self .sending { font-weight: 650; }
 /* While someone signs, they have to see their hands from across the room. */
 [data-status="signing"] #self { width: auto; } [data-status="signing"] #self video { width: min(400px, 60vh); }
@@ -152,7 +173,7 @@ button.first .n { color: var(--text); }
   :root { --edge: 8px; }
   #home { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "head" "mock" "bands" "stage" "strip" "log"; }
   #stage { min-height: 46vh; } #log { max-height: 50vh; }
-  .two, .consent-two, .ways { grid-template-columns: 1fr; }
+  .two, .consent-two, .ways, .scene, .runs ul { grid-template-columns: 1fr; }
   header { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 8px 0; }
 }
 /* Low windows: answers side by side, smaller big text. */
@@ -161,7 +182,10 @@ button.first .n { color: var(--text); }
   .options { gap: 8px; } .options.list .row:first-child { flex-direction: row; } .numbered { font-size: 21px; min-height: 52px; padding: 4px 12px; } .numbered .n { width: 34px; height: 34px; }
   .clock { font-size: 84px; } .stored { padding: 2px 12px; } #self video { width: 112px; } #self figcaption { font-size: 16px; }
 }
-@media (max-width: 600px) { header h1 { display: none; } header .stored { margin: 0; font-size: 14px; padding: 2px 10px; } header { gap: 6px; } .clock { font-size: 76px; } .consent .lead { font-size: 24px; } #controls [data-key="camera"] { margin-left: 0; } .big, .card h2.big { font-size: 32px; } #partial { font-size: 24px; } #strip { flex-direction: column; align-items: stretch; } #status { font-size: 18px; } }
+@media (max-width: 1023px) and (min-height: 600px) { #strip.watching { position: sticky; bottom: 8px; z-index: 3; } }
+@media (max-width: 1023px) { #at-the-screen { grid-template: "pic story" auto "keys keys" auto / auto 1fr; gap: 8px 12px; align-items: center; } #at-the-screen figure { width: 156px; } .now { font-size: 18px; } #at-the-screen .on-frame { padding: 3px 6px; font-size: 13px; } .story .small { font-size: 15px; line-height: 1.25; } #at-the-screen .row { gap: 6px; } #at-the-screen button { font-size: 14px; padding: 2px 8px; } #stand-in { font-size: 15px; padding: 4px 10px; } }
+@media (min-width: 1024px) and (max-height: 760px) { #at-the-screen figure { width: 172px; } #at-the-screen .on-frame { font-size: 14px; } #at-the-screen { grid-template: "pic story keys" auto / auto 1fr 300px; align-items: center; } .now { font-size: 21px; } .consent { padding-top: 14px; gap: 10px; } .entry .lead { font-size: 25px; } }
+@media (max-width: 600px) { .story .small { display: none; } .now { font-size: 17px; } #stand-in { font-size: 14px; } header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } header .stored { margin: 0; font-size: 14px; padding: 2px 10px; } header { gap: 6px; } .clock { font-size: 76px; } .consent .lead { font-size: 24px; } #controls [data-key="camera"] { margin-left: 0; } .big, .card h2.big { font-size: 32px; } #partial { font-size: 24px; } #strip { flex-direction: column; align-items: stretch; } #status { font-size: 18px; } }
 
 /* The signer's own video, live captions */
 .own-box { display: grid; gap: 8px; }
@@ -172,7 +196,29 @@ button.first .n { color: var(--text); }
 #heard { border-left: 8px solid var(--line); padding-left: 16px; display: grid; gap: 6px; justify-items: start; }
 #heard:empty { display: none; }
 .live { font-size: 34px; line-height: 1.25; }
-.ai { font-weight: 650; color: var(--yellow); }
 .band.recorded, .band.sample { border-left-color: var(--orange); font-weight: 650; }
 .band.recorded span, .band.sample span { font-weight: 400; }
+#home.recorded .band.recorded { display: block; line-height: 1.3; } .band.recorded strong { margin-right: 8px; }
 @media (max-width: 1023px) { .card.playback .two { grid-template-columns: 1fr; } }
+
+/* First page: three pictures of the product at work, and who made it */
+.shot { position: relative; height: 116px; border-radius: 12px; overflow: hidden; background: #8b8e92; display: grid; align-items: end; justify-items: start; padding: 8px; }
+.shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .shot > .on-frame { position: absolute; top: 0; left: 0; border-radius: 0 0 8px 0; font-size: 14px; }
+.shot .bubble { position: relative; background: var(--bg); min-height: 36px; font-size: 16px; padding: 2px 10px; border-width: 1px; } .shot .looks-away { position: absolute; inset: 0 0 30px; place-content: center; font-size: 16px; }
+.entry .way { padding: 14px 16px; gap: 8px; font-size: 18px; line-height: 1.35; } .entry .way h3 { font-size: 19px; } .entry .way button { font-size: 20px; }
+.for-whom { font-size: 20px; } .tried { border-left: 6px solid var(--orange); padding: 2px 14px; font-size: 18px; line-height: 1.35; }
+
+/* Recorded session: whoever signs is large while they sign; what was said before makes room */
+#at-the-screen.signs figure { width: min(420px, 48vh); }
+.recorded:has(.signs) .hint, .recorded:has(.signs) .options { display: none; } .recorded:has(.signs) #card .big { font-size: 24px; }
+.about { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; } .about button { font-size: 16px; min-height: 44px; padding: 2px 10px; } .will .about { font-size: 16px; }
+.check a { padding-block: 10px; }
+.watch-first { display: none; }
+@media (max-width: 600px) { #at-the-screen.over .small { display: block; font-size: 14px; } }
+@media (max-width: 1023px) { #at-the-screen.signs { grid-template: "pic" auto "story" auto "keys" auto / 1fr; } #at-the-screen.signs figure { width: min(100%, 320px); justify-self: center; } .looks-away { font-size: 16px; } }
+@media (max-width: 600px) { .watch-first { display: block; } .entry .stored { font-size: 14px; padding: 4px 10px; } }
+@media (min-width: 1024px) and (max-height: 760px) { .recorded .card.act .big { font-size: 21px; } .recorded .card.act .foot .big { font-size: 28px; } .recorded .card.act .will .row, .recorded .card.act .will .about button { display: none; } #at-the-screen { grid-template-columns: auto 1fr 230px; } }
+@media (min-width: 1024px) and (max-height: 760px) { .shot { height: 96px; } .recorded .card.act .body .will .small:not(.about) { display: none; } }
+@media (min-width: 1024px) { .entry { gap: 9px; padding-top: 14px; } .entry .runs ul { grid-template-columns: 4fr 9fr 4fr; } .entry .runs li { font-size: 16px; line-height: 1.35; } .entry .runs { gap: 4px; } }
+@media (min-width: 1024px) and (max-height: 760px) { .entry { gap: 6px; padding-top: 8px; } .entry .scene li { font-size: 16px; } .entry .way { padding: 10px 14px; gap: 6px; font-size: 16px; } }
+.shot.signer { background: #a3a6a7; } .shot.signer > img { object-fit: contain; object-position: right; }

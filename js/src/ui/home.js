@@ -3,6 +3,7 @@ import { FRAMING_TEXT,                                   } from "../app/cards.js
 import { clockText, formatDuration } from "../core/household.js";
                                              
                                                       
+                                                         
 import { ownVideo } from "./own-video.js";
 import { storedBadge } from "./consent.js";
 import { h, icon, Region, setText,               } from "./dom.js";
@@ -41,7 +42,7 @@ export class HomeScreen {
   #panel = h("div", { id: "panel" });
   #panelRegion = new Region(this.#panel);
   #open                                   = null;
-  #signer                = null;
+  #signer                     = null;
   #holdBox = h("div", { id: "hold-away" });
   #holdRegion = new Region(this.#holdBox);
   #eraseBox = h("div", { id: "log-foot" });
@@ -56,7 +57,7 @@ export class HomeScreen {
   #zoomed = false;
   #onZoom                                     ;
 
-  constructor(c            , o                                                                                                                                                                                                                      ) {
+  constructor(c            , o                                                                                                                                                                                                                                                                                                                                                                                          ) {
     this.#signer = o.signer ?? null;
     this.#mock = !!o.mock;
     // Nothing in a recording can be pressed: it would leave the recorded path.
@@ -65,14 +66,14 @@ export class HomeScreen {
     this.#recorded = !!o.recorded;
     o.video.setAttribute("aria-label", "Your camera, mirrored");
     this.#onZoom = o.onZoom;
-    this.#self = h("figure", { id: "self", hidden: true }, o.video, h("figcaption", {}, h("span", { id: "self-tip" }, "Raise your hands to sign"), this.#sendText));
-    this.el = h("div", { id: "home" },
+    this.#self = h("figure", { id: "self", hidden: true }, h("div", { className: "framed" }, o.signer ? h("p", { className: "on-frame" }, o.signer.short) : null, o.video), h("figcaption", {}, h("span", { id: "self-tip" }, "Raise your hands to sign"), this.#sendText));
+    this.el = h("div", { id: "home", className: o.recorded ? "recorded" : "" },
       this.#frame,
-      h("header", {}, h("h1", {}, "Eyeline"), this.#pill, storedBadge()),
+      h("header", {}, h("h1", {}, "Eyeline"), this.#pill, storedBadge(), o.signer ? h("p", { id: "stand-in" }, h("strong", {}, "Stand-in. "), o.signer.full) : null),
       o.topBands, this.#band,
       h("main", { id: "stage", tabindex: "-1", "aria-label": "Stage" }, this.#card, this.#heard, this.#partial, this.#idle),
       h("aside", { id: "log", "aria-labelledby": "log-title" }, h("h2", { id: "log-title" }, "House log"), this.#holdBox, this.#log, this.#eraseBox),
-      h("footer", { id: "strip", hidden: !!o.recorded }, this.#self, h("div", { id: "strip-main" }, this.#strip, this.#panel)));
+      o.person ? h("footer", { id: "strip", className: "watching" }, o.person) : h("footer", { id: "strip", hidden: !!o.recorded }, this.#self, h("div", { id: "strip-main" }, this.#strip, this.#panel)));
   }
 
   note(text        ) { setText(this.#self.querySelector("#self-tip") , text); }
@@ -110,6 +111,9 @@ export class HomeScreen {
     const again = this.#cardRegion.render(JSON.stringify([card, card?.kind === "held" ? v.lines.filter((l) => card.lineIds.includes(l.id)).length : 0, v.facts.speaking]), () => (card ? [this.#cardView(card, v)] : []), card?.id ?? "");
     if (again && card?.kind === "type") this.#card.querySelector                  ("input")?.focus();
     else if (again && !card && document.activeElement === document.body) this.el.querySelector             ("#stage")?.focus();
+    // Text that has to scroll can also be scrolled with the keyboard.
+    const body = this.#card.querySelector             (".body");
+    if (body && body.scrollHeight > body.clientHeight + 1) { body.tabIndex = 0; body.setAttribute("role", "group"); body.setAttribute("aria-label", "The text of this card"); } else body?.removeAttribute("tabindex");
     for (const b of this.#card.querySelectorAll             ("[data-n]")) b.style.setProperty("--hold", v.hold && String(v.hold.value) === b.dataset.n ? String(v.hold.progress) : "0");
   }
 
@@ -128,7 +132,7 @@ export class HomeScreen {
   #cardView(card      , v      )              {
     const find = (id        ) => v.lines.find((l) => l.id === id);
     /** `foot` stays in view: the words that will be spoken, saved or used, right above the buttons that do it. */
-    const box = (kind        , body                 , ...foot                 ) => h("section", { className: `card ${kind}`, "data-card": kind }, h("div", { className: "body" }, ...body), h("div", { className: "foot" }, ...foot));
+    const box = (kind        , body                 , ...foot                 ) => h("section", { className: `card ${kind}`, "data-card": kind }, card.kicker && !this.#recorded ? h("p", { className: "kicker" }, card.kicker) : null, h("div", { className: "body" }, ...body), h("div", { className: "foot" }, ...foot));
     switch (card.kind) {
       case "held": {
         const all = card.lineIds.map(find).filter((l)            => !!l);
@@ -139,14 +143,19 @@ export class HomeScreen {
       }
       case "act": {
         const that = card.that && find(card.that.lineId), open = card.will.find((w) => w.status === "confirm"), rest = card.will.filter((w) => w !== open);
+        // One sentence can answer two lines: then each part says which one it belongs to.
+        const split = new Set(card.will.flatMap((w) => w.about ?? [])).size > 1;
+        const other = that && card.that .canChange && !v.facts.speaking ? h("button", { type: "button", className: "quiet", "data-key": "that", on: { click: () => this.#c.changeThat() } }, "Not this one") : null;
+        const about = (w      ) => { const l = split && w.about ? find(w.about) : undefined; return l ? h("p", { className: "small about" }, h("span", {}, `Answers: "${l.text}"`), l === that ? other : null) : null; };
+        const saying = v.facts.speaking;
         return box("act", [
           h("div", { className: rest.length ? "two" : "" },
-            h("div", {}, h("h2", {}, "I read"), h("p", { className: "big" }, card.readText), card.clip ? ownVideo(card.clip, (id) => this.#c.clip(id), { autoplay: false, label: this.#signer ?? "Your signing" }) : null, card.clip && this.#signer ? h("p", { className: "small" }, this.#signer) : null),
-            rest.length ? h("div", {}, h("h2", {}, open ? "Already done" : "What happened"), h("ul", { className: "will" }, rest.map((w) => this.#will(w, v)))) : null),
-          that ? h("p", { className: "chip" }, h("span", {}, `You answered: "${that.text}"`), card.that .canChange && !v.facts.speaking ? h("button", { type: "button", className: "quiet", "data-key": "that", on: { click: () => this.#c.changeThat() } }, "Not this one") : null) : null,
+            h("div", {}, h("h2", {}, "I read"), h("p", { className: "big" }, card.readText), card.clip ? ownVideo(card.clip, (id) => this.#c.clip(id), { autoplay: false, label: this.#signer?.frame ?? "Your signing", above: this.#signer?.short }) : null),
+            rest.length ? h("div", {}, h("h2", {}, open ? "Already done" : "What happened"), h("ul", { className: "will" }, rest.map((w) => this.#will(w, v, about(w))))) : null),
+          that && !split ? h("p", { className: "chip" }, h("span", {}, `You answered: "${that.text}"`), other) : null,
           card.will.some((w) => w.status === "said") ? h("p", { className: "small" }, "Speech can't be taken back. You can say a correction.") : null],
           open?.either ? h("div", { "data-status": "confirm" }, h("h2", {}, open.person ? `Which one should I say to ${open.person}?` : "Which one should I say?"), h("p", {}, whoText(open.either))) :
-          open ? h("div", { "data-status": "confirm" }, h("h2", {}, `I will ${open.label[0].toLowerCase()}${open.label.slice(1)}`), h("p", { className: "big" }, `"${open.message ?? open.note ?? ""}"`)) : null, v.facts.speaking ? null : this.#options(card));
+          open ? h("div", { "data-status": "confirm" }, saying ? h("h2", {}, icon("speaker"), open.label.replace(/^Say/, "Saying").replace(/^Ask/, "Asking").replace(/:$/, " now:")) : h("h2", {}, `I will ${open.label[0].toLowerCase()}${open.label.slice(1)}`), h("p", { className: "big" }, `"${open.message ?? open.note ?? ""}"`), about(open)) : null, v.facts.speaking ? null : this.#options(card));
       }
       case "choice":
         return box("choice", [h("h2", { className: "big" }, card.title), card.body ? h("p", {}, card.body) : null], card.quote ? h("p", { className: "quote" }, h("span", { className: "small" }, "I read"), ` "${card.quote}"`) : null, this.#options(card, true));
@@ -155,8 +164,8 @@ export class HomeScreen {
       case "playback": {
         const l = find(card.lineId);
         if (!l) return box("notice", [h("h2", { className: "big" }, "This note was deleted")], this.#options(card));
-        return box("playback", [card.query ? h("p", { className: "small" }, `You asked: "${card.query}"`) : null, card.clip && this.#signer ? h("p", { className: "ai" }, this.#signer) : null,
-          h("div", { className: card.clip ? "two" : "" }, card.clip ? ownVideo(card.clip, (id) => this.#c.clip(id), { autoplay: true, label: this.#signer ?? "Your own signing, from this note" }) : null,
+        return box("playback", [card.query ? h("p", { className: "small" }, `You asked: "${card.query}"`) : null,
+          h("div", { className: card.clip ? "two" : "" }, card.clip ? ownVideo(card.clip, (id) => this.#c.clip(id), { autoplay: true, label: this.#signer?.frame ?? "Your own signing, from this note", above: this.#signer?.frame }) : null,
             h("div", {}, h("h2", {}, icon(l.kind === "said" ? "bubble" : "hand"), l.kind === "said" ? who(l) : l.use === "message" ? "You had me say" : "Your note"), h("p", { className: "big" }, `"${l.keep ?? l.text}"`), h("p", { className: "small" }, time(l.at)),
               l.use === "note" && !card.clip ? h("p", { className: "small" }, "There is no video with this note.") : null)),
           card.footnote ? h("p", { className: "hint" }, card.footnote) : null], this.#options(card));
@@ -164,8 +173,8 @@ export class HomeScreen {
       case "nothing": {
         const near = card.options.filter((o) => o.n).length > (card.clip ? 1 : 0), l = card.lineId ? find(card.lineId) : undefined;
         return box("nothing", [h("h2", { className: "big" }, card.empty ? "Nothing is kept here yet" : "I can't find it"), h("p", { className: "small" }, `You asked: "${card.query}"`),
-          l && card.clip ? h("div", { className: "two" }, ownVideo(card.clip, (id) => this.#c.clip(id), { autoplay: true, label: this.#signer ?? "Your own signing, from this note" }),
-            h("div", {}, h("h2", {}, icon("hand"), card.newest ? "Your newest note" : "The closest note I have"), h("p", { className: "big" }, `"${l.keep ?? l.text}"`), h("p", { className: "small" }, time(l.at)), this.#signer ? h("p", { className: "small" }, this.#signer) : null)) : null,
+          l && card.clip ? h("div", { className: "two" }, ownVideo(card.clip, (id) => this.#c.clip(id), { autoplay: true, label: this.#signer?.frame ?? "Your own signing, from this note", above: this.#signer?.frame }),
+            h("div", {}, h("h2", {}, icon("hand"), card.newest ? "Your newest note" : "The closest note I have"), h("p", { className: "big" }, `"${l.keep ?? l.text}"`), h("p", { className: "small" }, time(l.at)))) : null,
           near ? h("p", {}, l && card.clip ? "Or one of these:" : card.newest ? "Your newest notes:" : "The closest lines I have:") : null], this.#options(card, true));
       }
       case "framing":
@@ -177,10 +186,10 @@ export class HomeScreen {
       }
     }
   }
-  #will(w      , v      )              {
+  #will(w      , v      , about             )              {
     const word                                 = { done: "Done", confirm: "Waiting for you", said: "Said", not_said: w.note ? "Not saved" : "Not said", undone: "Undone", failed: "Not done", unclear: "Unclear" };
     return h("li", { "data-status": w.status }, icon(WILL_ICON[w.status]),
-      h("div", {}, h("p", { className: "small" }, w.message && w.status === "said" ? w.label.replace(/^Say/, "Said").replace(/^Ask/, "Asked") : w.message || (w.note && w.status !== "done") ? `${word[w.status]}. ${w.label}` : word[w.status]), h("p", { className: "big" }, w.message ? `"${w.message}"` : w.note && w.status !== "done" ? `"${w.note}"` : w.label), h("div", { className: "row" },
+      h("div", {}, h("p", { className: "small" }, w.message && w.status === "said" ? w.label.replace(/^Say/, "Said").replace(/^Ask/, "Asked") : w.message || (w.note && w.status !== "done") ? `${word[w.status]}. ${w.label}` : word[w.status]), h("p", { className: "big" }, w.message ? `"${w.message}"` : w.note && w.status !== "done" ? `"${w.note}"` : w.label), about, h("div", { className: "row" },
       w.fixable && !v.facts.speaking && w.status !== "undone" && w.status !== "confirm" && w.status !== "not_said" ? h("button", { type: "button", className: "quiet", "data-key": `fix-${w.id}`, on: { click: () => this.#c.fix(w.id) } }, "Fix this part") : null,
       w.undoId ? h("button", { type: "button", "data-key": `undo-${w.undoId}`, on: { click: () => this.#c.undoLast(w.undoId) } }, "Undo") : null)));
   }
@@ -191,14 +200,14 @@ export class HomeScreen {
     const x = v.heard, line = x?.lineId ? v.lines.find((l) => l.id === x.lineId) : undefined;
     const doubled = v.card?.kind === "held" && !!line && v.card.lineIds.includes(line.id);
     // For the person who speaks: the one they talk to is not looking. It asks the speaker to adapt, not the signer.
-    const away = v.facts.camera && !v.facts.facing && !this.#recorded && v.facts.turn === "none";
+    const away = v.facts.camera && !v.facts.facing && v.facts.turn === "none";
     this.#heardRegion.render(x && !doubled ? JSON.stringify([x, away, v.holdAway]) : "", () => (x && !doubled ? [
       away ? h("p", { className: "big", id: "speaker-tip" }, v.holdAway ? "Not looking yet. Your words are held here." : "Not looking yet. Get their attention, or wait.") : null,
       h("p", { className: "small" }, line ? who(line) : "Someone is speaking"), h("p", { className: "live" }, x.text)] : []));
   }
   #renderIdle(v      ) {
     const show = !v.card && !v.heard && v.facts.turn !== "signing" && v.facts.turn !== "reading" && !v.facts.speaking;
-    const tip = !v.facts.camera ? "Type, or turn the camera on to sign." : v.facts.conn === "ready" ? "Raise a hand and sign, or press Space." : "";
+    const tip = !v.facts.camera ? "Type, or turn the camera on to sign." : v.facts.conn === "ready" ? "Raise a hand and sign, or press Sign." : "";
     this.#idleRegion.render(show ? `${time(v.now)}|${tip}|${v.household.list.map((i) => i.text).join()}` : "", () => (show ? [
       h("p", { className: "clock" }, time(v.now)),
       tip ? h("p", {}, tip) : null,

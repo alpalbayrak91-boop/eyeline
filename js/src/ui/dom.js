@@ -28,6 +28,9 @@ const PATHS = {
   lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   camera: "M4 7h4l2-2h4l2 2h4v11H4zM12 9.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   play: "M8 5l11 7-11 7z",
+  next: "M4 12h15M13 6l6 6-6 6",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2",
+  cloud: "M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.500a4.300 4.300 0 0 1-.5 8.500z",
   trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
   alert: "M12 4v10M12 19h.01",
 }         ;

@@ -6,6 +6,8 @@ const surface = () => { const c = document.createElement("canvas"); c.width = VI
 const paint = (c                   ) => c.getContext("2d", { alpha: false }) ;
 /** A little more than the longest time the outgoing picture may run behind. */
 const KEPT_FRAMES = 56;
+/** The picture of an allowed camera starts within this time, or the page says that it did not. */
+const PLAY_MS = 10_000;
 /** Manual 1.6x center-top crop when a distant signer wants to force zoom. */
 const MANUAL_ZOOM_CUT      = { x: 0.1875, y: 0.125, w: 0.625, h: 0.625 };
 
@@ -57,7 +59,11 @@ export class Camera {
     if (mine !== this.#asked) { for (const t of stream.getTracks()) t.stop(); throw new Error("Closed while asking for the camera"); }
     this.#stream = stream;
     this.video.srcObject = stream;
-    await this.video.play();
+    // A browser that never answers here would leave the page waiting without a word.
+    let timer = 0;
+    try { await Promise.race([this.video.play(), new Promise((_, no) => { timer = window.setTimeout(() => no(new Error("The camera picture did not start")), PLAY_MS); })]); }
+    catch (e) { if (mine === this.#asked) this.stop(); throw e; }
+    finally { clearTimeout(timer); }
   }
   /** The camera's own stream, for the signer's recording. */
   stream() { return this.#stream; }

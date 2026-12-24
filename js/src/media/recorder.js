@@ -9,7 +9,11 @@ const SPAN_MS = 4000;
 /** A recording must be this old to contain the hand going up. */
 const LEAD_MS = 600;
 const BITS = 1_500_000;
-const TYPES = ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
+/**
+ * Safari writes WebM since 18.4, but some versions turn the picture of a VP8 recording by 90 degrees (WebKit bug 290223).
+ * MP4 is its older way, so it comes first there, also in the other browsers of an iPhone or iPad. Not yet tried on a real one.
+ */
+export const clipTypes = (agent        ) => { const webm = ["video/webm;codecs=vp8", "video/webm"], mp4 = "video/mp4"; return /AppleWebKit\//.test(agent) && !/Chrom(?:e|ium)\//.test(agent) ? [mp4, ...webm] : [...webm, mp4]; };
 
                                                                       
 
@@ -61,7 +65,7 @@ export class ClipRecorder {
   }
   #open() {
     const stream = this.#stream();
-    const mimeType = typeof MediaRecorder === "undefined" ? undefined : TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+    const mimeType = typeof MediaRecorder === "undefined" ? undefined : clipTypes(navigator.userAgent).find((t) => MediaRecorder.isTypeSupported(t));
     if (!stream || !mimeType) return;
     try {
       const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: BITS });

@@ -1,5 +1,5 @@
                                        
-import { answersQuestion, itemsAskedFor } from "./speech.js";
+import { answersQuestion, isQuestion, itemsAskedFor, sentences } from "./speech.js";
 
 /** What the person points at with "that", "it" or a short answer. */
                                              
@@ -28,4 +28,14 @@ export function bind(lines        , now        , need      , openIds           =
   }
   // Nothing obviously fits: never guess.
   return { status: "ask", options: all.slice(0, 3) };
+}
+
+/**
+ * The question a message answers, only to show it next to the message. Says something about times only ("I'll be late"
+ * and "What time will you be home?"), and only when one recent question fits.
+ */
+export function questionFor(message        , lines        , now        )              {
+  if (!/\b(?:late|later|early|soon|minutes?|hours?|noon|midnight|tonight|tomorrow|o'clock|[ap]m|at (?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter))\b/i.test(message)) return null;
+  const fits = candidates(lines, now).filter((l) => sentences(l.text).some((s) => isQuestion(s) && /\b(?:what time|when|how long|how soon)\b/i.test(s)));
+  return fits.length === 1 ? fits[0] : null;
 }

@@ -17,7 +17,7 @@ import { clipOffset, entries, playFrom, recall, shortlist,             } from ".
 import { canStartTurn, FRAME_WORDS, frameStatus, INITIAL, mayRecord, mayStream, reduce, TIMER_WORDS,                                          } from "../core/machine.js";
 import { sentence, statement } from "../core/speech.js";
 import { rebuild, suggestItems } from "./repair.js";
-import { candidates } from "../core/that.js";
+import { candidates, questionFor } from "../core/that.js";
 import { FRAMING_TEXT, isAsking,                                                               } from "./cards.js";
 import { ApiFailure,                                                                                                                     } from "./ports.js";
 
@@ -78,8 +78,11 @@ export const TIMES = {
               
  
 
-/** The guided visit. Every step has a card with a way on, whatever was read. */
-                                                                                                                               
+/**
+ * The guided visit: a line waits, its answer is said out loud, and then, as an extra, a note. Every step has a card
+ * with a way on, whatever was read.
+ */
+                                                                                                                    
 /** A reading that waits for "That is right", with its recording. Nothing is saved until then. */
                                                                                             
                                                                                    
@@ -96,6 +99,9 @@ const TYPE_IT         = { id: "type", label: "Type it" };
 const CLOSE         = { id: "close", label: "Close" };
 const CANCEL         = { id: "cancel", label: "Cancel" };
 const LEAVE_NOTE         = { id: "leave_note", label: "Leave a note" };
+/** Said above the card of a step: which of the two things it belongs to, or that it is an extra. */
+export const TOUR = { wait: "1 of 2. What is said while you look away can wait for you", answer: "2 of 2. You answer in ASL, the screen says it out loud", note: "One more thing" }         ;
+const LOADING = "One moment";
 const CLIPS         = { id: "clip_mode", label: "Use short clips instead" };
 
 /** Waits for an answer event, or for a second. */
@@ -213,7 +219,7 @@ export class Controller {
     this.#tick();
     if (o.camera) await this.#cameraOn();
     // Someone who comes back to a home with lines in it goes straight there; the tour is in the menu.
-    if (o.guide && !this.#lines.length) this.#guide = "warmup";
+    if (o.guide && !this.#lines.length) this.#guide = "hold";
     await this.connect();
   }
 
@@ -293,7 +299,7 @@ export class Controller {
   /** One camera frame's worth of points, from the on-device models. */
   onSample(s        , aspect = 4 / 3) {
     if (!this.#facts.camera) return;
-    this.#sampled = true;
+    this.#sees();
     const asking = isAsking(this.#card);
     const enabled = canStartTurn(this.#facts) && !(this.#card?.kind === "type");
     if (this.#released && s.hands.length && this.#facts.facing) void this.connect();
@@ -314,12 +320,19 @@ export class Controller {
     if (JSON.stringify(hold) !== JSON.stringify(this.#holdView)) { this.#holdView = hold; this.#changed(); }
   }
 
+  /** The first picture was looked at. A step that needs the direction of the face waits for this. */
+  #sees() {
+    if (this.#sampled) return;
+    this.#sampled = true;
+    if (this.#guide === "turn_away" && this.#card?.kind === "notice" && this.#card.title === LOADING) { this.#show(null); this.#guideCard(); }
+  }
+
   /** This device is too slow to notice raised hands in time: the page asks for the button instead. */
   setSlow(on         ) { this.#slow = on; this.#changed(); }
   #slow = false;
 
   /** Facing without a camera model: the mock panel and tests. */
-  setFacing(facing         , lateMs = 0) { this.#sampled = true; if (this.#facts.camera && facing !== this.#facts.facing) { this.#gate.setFacing(facing); this.#onFacing(facing, this.#d.clock.now() - lateMs); } }
+  setFacing(facing         , lateMs = 0) { this.#sees(); if (this.#facts.camera && facing !== this.#facts.facing) { this.#gate.setFacing(facing); this.#onFacing(facing, this.#d.clock.now() - lateMs); } }
 
   /** The person's own choice. Off, a line said behind them goes by like any caption. */
   setHoldAway(on         ) {
@@ -509,7 +522,7 @@ export class Controller {
   openTyping(purpose          = "utterance", /** Words that were read and only need a correction. */ value = "") { this.#show({ kind: "type", id: this.#id(), title: value ? "Correct what I read" : "Type it", value, purpose, options: [CANCEL] }); this.#changed(); }
 
   /** The guided visit from its start, at any time. */
-  startTour() { this.#touch(); this.#guide = "warmup"; this.#show(null); this.#guideCard(); this.#changed(); }
+  startTour() { this.#touch(); this.#guide = "hold"; this.#show(null); this.#guideCard(); this.#changed(); }
 
   /** The next words, signed or typed, become a note as they are. */
   leaveNote() {
@@ -750,7 +763,6 @@ export class Controller {
     if (this.#grant?.transport === "webrtc" || this.#grant?.transport === "mock") this.#slowTurns = t.unanswered || (t.finalMs ?? 0) > TIMES.slowFinalMs ? Math.min(3, this.#slowTurns + 1) : 0;
     // Whatever was read, the visit goes on after this sentence.
     if (this.#guide === "answer") this.#guide = "answered";
-    if (this.#guide === "warmup" && t.purpose === "utterance") return this.#warmupRead(text, t.unanswered);
     if (!text && lost && t.purpose === "utterance") { this.#d.media.clipDrop(); this.#misses++; return this.#notice(LOST, "Sign it again, or type it.", "plain", [SIGN_AGAIN, TYPE_IT, this.#closeOption()]); }
     if (!text && t.unanswered && t.purpose === "utterance" && this.#misses < 1) { this.#d.media.clipDrop(); this.#misses++; return this.#notice(NO_ANSWER, NO_ANSWER_WHY, "problem", [SIGN_AGAIN, TYPE_IT, ...this.#watchOption(), this.#closeOption()]); }
     if (!text) {
@@ -766,15 +778,6 @@ export class Controller {
     void this.#take(t.purpose, text, t);
   }
 
-  /** Shown as it was read, and used for nothing. */
-  #warmupRead(text        , unanswered = false) {
-    this.#d.media.clipDrop();
-    const on         = { id: "close", label: "Go on", n: 2 };
-    if (text) this.#show({ kind: "choice", id: this.#id(), title: "Here is what I read", quote: text, body: "Right or wrong, nothing was saved. I will always show you what I read.", options: [{ id: "sign_again", label: "Sign something else", n: 1 }, on, END_GUIDE] });
-    else if (unanswered) this.#notice(NO_ANSWER, NO_ANSWER_WHY, "guide", [SIGN_AGAIN, { ...on, n: undefined }, ...this.#watchOption(), END_GUIDE]);
-    else this.#notice("I didn't catch that", "Both hands have to be in the picture. Try once more, or go on.", "guide", [SIGN_AGAIN, { ...on, n: undefined }, END_GUIDE]);
-    this.#changed();
-  }
   /** The service itself was not sure. Nothing is done or saved until the person answers. */
   #unsure(d       , lost = false) {
     const right         = { id: "use_it", label: "That is right" };
@@ -825,14 +828,15 @@ export class Controller {
 
   async #do(a        , line      )                {
     const id = this.#id(), now = this.#d.clock.now();
-    const change = (c                 , none        )       => (c ? { id, label: c.summary, status: "done", undoId: c.noop ? undefined : this.#apply(c, line.id), action: a, fixable: a.type !== "timer.cancel" } : { id, label: none, status: "failed", action: a, fixable: a.type === "list.remove" });
+    const about = a.refs[0] ? { about: a.refs[0] } : {};
+    const change = (c                 , none        )       => (c ? { id, label: c.summary, status: "done", undoId: c.noop ? undefined : this.#apply(c, line.id), action: a, fixable: a.type !== "timer.cancel", ...about } : { id, label: none, status: "failed", action: a, fixable: a.type === "list.remove" });
     switch (a.type) {
       case "timer.set": return change(H.setTimer(this.#household, this.#id(), a.args.durationMs, a.args.label, now), "");
       case "timer.adjust": return change(H.adjustTimer(this.#household, a.args.deltaMs, a.args.label), "No timer is running");
       case "timer.cancel": return change(H.cancelTimer(this.#household, a.args.label), "No timer is running");
       case "list.add": return change(H.addItems(this.#household, a.args.items.map((text) => ({ id: this.#id(), text })), now), "");
       case "list.remove": return change(H.removeItem(this.#household, a.args.item), `"${a.args.item}" is not on the list`);
-      case "tell": case "ask_person": return this.#messageWill(a);
+      case "tell": case "ask_person": { const q = a.refs[0] ?? questionFor(a.args.message, this.#lines, now)?.id; return { ...this.#messageWill(a), ...(q ? { about: q } : {}) }; }
       case "undo": return { id, label: this.undoLast() ? "Took back the last change" : "Nothing to undo", status: "done", action: a };
       case "note.save":
         // A wrong note is found out days later, when undo no longer helps. Words that were only read ask first.
@@ -1117,7 +1121,7 @@ export class Controller {
 
   #showHeld(ids          , away = true) {
     this.#shownHeld = ids.join();
-    this.#show({ kind: "held", id: this.#id(), lineIds: ids, showAll: false, away, ...(this.#guide === "answer" ? { hint: `Answer in ASL. For example: ${SENTENCES.answer.sign}` } : {}), options: [...(ids.length > 3 ? [{ id: "show_all", label: "Show all" }] : []), this.#closeOption()] });
+    this.#show({ kind: "held", id: this.#id(), lineIds: ids, showAll: false, away, ...(this.#guide === "answer" ? { kicker: TOUR.answer, hint: `Answer in ASL. For example: ${SENTENCES.answer.sign}` } : {}), options: [...(ids.length > 3 ? [{ id: "show_all", label: "Show all" }] : []), this.#closeOption()] });
   }
 
   #onFraming(f         ) {
@@ -1139,7 +1143,7 @@ export class Controller {
       this.#set({ type: "camera", on: true });
     } catch {
       if (gone()) return;
-      this.#show({ kind: "notice", id: this.#id(), title: "I can't use the camera", body: "You can also type.", tone: "problem", steps: ["Click the camera or lock sign next to the page address", "Choose Allow for the camera", "Come back and try again"], options: [{ id: "camera_on", label: "Try the camera again" }, TYPE_IT, ...this.#watchOption()] });
+      this.#show({ kind: "notice", id: this.#id(), title: "I can't use the camera", body: "You can also type.", tone: "problem", steps: ["Press the camera or lock sign next to the page address. On an iPhone or iPad: the page menu there, then Website Settings", "Choose Allow for the camera", "Come back and try again"], options: [{ id: "camera_on", label: "Try the camera again" }, TYPE_IT, ...this.#watchOption()] });
     }
   }
   #cameraOff() {
@@ -1162,7 +1166,6 @@ export class Controller {
   #guideCard() {
     if (this.#guide === "off" || this.#card || this.#facts.conn !== "ready" || this.#facts.turn !== "none" || this.#facts.speaking || this.#facts.thinking) return;
     const camera = this.#facts.camera, clips = this.#grant?.transport === "clip";
-    if (this.#guide === "warmup" && !camera) this.#guide = "turn_away";
     if (this.#guide === "hold" && (!camera || this.#holdAway)) this.#guide = "turn_away";
     if (clips && /^(?:hold|turn_away|playing|answer)$/.test(this.#guide)) this.#guide = "answered"; // short clips hear nothing
     if (this.#guide === "answer" && !this.#lines.some((l) => l.id === this.#answerTo)) this.#guide = "answered"; // erased meanwhile
@@ -1170,25 +1173,25 @@ export class Controller {
     if (this.#guide === "noted") this.#guide = "ask";
     const ways = [SKIP, END_GUIDE], hear         = { id: "housemate", label: "Hear Dana", first: true };
     switch (this.#guide) {
-      case "warmup": return this.#notice("Sign anything. Here is what I read.", "A warm-up. Raise your hands and sign one sentence. Nothing is saved.", "guide", ways);
-      case "hold": this.#show({ kind: "choice", id: this.#id(), title: "Hold what is said while I look away?", body: "It is off now: a line said behind you goes by like any caption. Turned on, the line waits until you look back. The direction of your face is worked out on this device. It is not stored and not sent.", options: [{ id: "hold_on", label: "Turn it on", n: 1 }, { id: "hold_no", label: "Leave it off", n: 2 }, END_GUIDE] }); return this.#changed();
+      case "hold": this.#show({ kind: "choice", id: this.#id(), kicker: TOUR.wait, title: "Hold what is said while I look away?", body: "It is off now: words said behind you go by like any caption. Turned on, they wait until you look back. The direction of your face stays on this device and is not stored.", options: [{ id: "hold_on", label: "Turn it on", n: 1 }, { id: "hold_no", label: "Leave it off", n: 2 }, END_GUIDE] }); return this.#changed();
       case "turn_away":
-        if (!camera || !this.#holdAway) return this.#notice("Dana is about to say something", "She is a simulated housemate. Press the button to hear her.", "guide", [hear, ...ways]);
-        this.#notice("Turn away from the screen for a few seconds", "Dana, a simulated housemate, is about to say something.", "guide", ways);
+        if (!camera || !this.#holdAway) return this.#notice("Dana is about to say something", "She is a simulated housemate. Press the button to hear her.", "guide", [hear, ...ways], TOUR.wait);
+        if (!this.#sampled) return this.#notice(LOADING, "Your camera is on. This page is still loading what it needs to see where you look.", "guide", [hear, ...ways], TOUR.wait);
+        this.#notice("Turn away from the screen for a few seconds", "Dana, a simulated housemate, is about to say something behind you. Look back when the edge of the screen turns amber.", "guide", ways, TOUR.wait);
         this.#d.clock.after(TIMES.guideWaitMs, () => {
           if (this.#guide === "turn_away" && this.#card?.kind === "notice" && this.#card.tone === "guide" && !this.#card.options.some((o) => o.id === hear.id)) { this.#card = { ...this.#card, options: [hear, ...this.#card.options] }; this.#changed(); }
         });
         return;
       case "answer": this.#showHeld([this.#answerTo], false); return this.#changed();
-      case "note": return this.#notice("Now leave the house a note", `Sign where something is. For example: ${SENTENCES.note.sign}`, "guide", [{ ...LEAVE_NOTE, first: true }, ...ways]);
-      case "ask": return this.#notice("Now ask for it, in your own words", `For example: ${SENTENCES.ask.sign}`, "guide", [TYPE_IT, ...ways]);
+      case "note": return this.#notice("A fridge note, in your own language", `Sign it once, and whoever asks later sees your own video. For example: ${SENTENCES.note.sign}`, "guide", [{ ...LEAVE_NOTE, first: true }, ...ways], TOUR.note);
+      case "ask": return this.#notice("Now ask for it, in your own words", `The answer is your own video. For example: ${SENTENCES.ask.sign}`, "guide", [TYPE_IT, ...ways], TOUR.note);
     }
   }
   /** Closing the card of a step goes on to the next one. */
   #skipStep(card      ) {
-    const next                                        = { warmup: "hold", hold: "turn_away", turn_away: "answered", note: "off", ask: "off" };
+    const next                                        = { hold: "turn_away", turn_away: "answered", note: "off", ask: "off" };
     if (this.#guide === "answer" && card.kind === "held") this.#guide = "answered";
-    else if ((card.kind === "notice" && card.tone === "guide") || this.#guide === "warmup") this.#guide = next[this.#guide] ?? this.#guide;
+    else if (card.kind === "notice" && card.tone === "guide") this.#guide = next[this.#guide] ?? this.#guide;
   }
 
   /** The tab went out of sight, or came back. Out of sight for a while, the live place is of no use here. */
@@ -1258,7 +1261,7 @@ export class Controller {
     this.#hold.reset(); this.#holdView = null;
     this.#set({ type: "ask", open: isAsking(card) });
   }
-  #notice(title        , body        , tone                               , options          ) { this.#show({ kind: "notice", id: this.#id(), title, body, tone, options }); this.#changed(); }
+  #notice(title        , body        , tone                               , options          , kicker         ) { this.#show({ kind: "notice", id: this.#id(), title, body, tone, options, ...(kicker ? { kicker } : {}) }); this.#changed(); }
   #flashDone() { this.#cancelDone(); this.#set({ type: "done", on: true }); this.#cancelDone = this.#d.clock.after(TIMES.doneMs, () => { this.#set({ type: "done", on: false }); this.#changed(); }); }
 
   #apply(c          , lineId               )         { this.#setHousehold(c.next); return this.#remember(() => this.#setHousehold(c.undo(this.#household)), lineId); }

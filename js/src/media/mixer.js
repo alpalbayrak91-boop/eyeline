@@ -46,6 +46,7 @@ export class Mixer {
 
   /** Without the recorded clip the line is silent and only its timing is kept. */
   async playHousemate(text        ) {
+    void this.#ctx?.resume(); // an iPhone or iPad stops it while the page is in the background
     const data = await fetch(this.#clip).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
     const buffer = data && data.byteLength ? await this.#ctx?.decodeAudioData(data).catch(() => null) : null;
     const durationMs = buffer ? buffer.duration * 1000 : text.split(" ").length * 300;

@@ -7,7 +7,7 @@ const once = (v                  , name        , ms = 4000) => new Promise      
  * Plays a signer's own recording from the second where the answer begins to where signing stopped.
  * Browser recordings often carry no length, which makes jumping inside them fail; the length is found first.
  */
-export function ownVideo(ref         , load                                      , o                                      )              {
+export function ownVideo(ref         , load                                      , o                                                                                                                                                  )              {
   const v = h("video", { className: "own", "aria-label": o.label, playsinline: true, preload: "auto" });
   v.muted = true;
   const status = h("p", { className: "small" }, "Opening your video");
@@ -21,10 +21,10 @@ export function ownVideo(ref         , load                                     
   const again = h("button", { type: "button", disabled: true, "data-key": "again", on: { click: () => void start() } }, o.autoplay ? "Again" : "Play my signing");
   const slow = h("button", { type: "button", disabled: true, "data-key": "slow", on: { click: () => void start(0.5) } }, "0.5x");
   v.addEventListener("timeupdate", () => { if (ref.to !== undefined && v.currentTime >= ref.to && !v.paused) v.pause(); });
-  const box = h("div", { className: "own-box" }, v, h("div", { className: "row" }, again, o.autoplay ? slow : null), status);
+  const box = h("div", { className: "own-box" }, h("div", { className: "framed" }, o.above ? h("p", { className: "on-frame" }, o.above) : null, v), h("div", { className: "row" }, again, o.autoplay ? slow : null), status);
   void (async () => {
     const blob = await load(ref.id);
-    if (!blob) { v.remove(); again.remove(); slow.remove(); status.textContent = "The video of this one is not here."; return; }
+    if (!blob) { v.parentElement?.remove(); again.remove(); slow.remove(); status.textContent = "The video of this one is not here."; return; }
     const url = URL.createObjectURL(blob);
     v.src = url;
     if (v.readyState < 1) await once(v, "loadedmetadata", 8000);

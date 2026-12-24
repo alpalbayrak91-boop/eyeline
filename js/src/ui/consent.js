@@ -1,3 +1,5 @@
+import { MADE_BY, TRIED } from "../config/about.js";
+import { RECORDED_SIGNER } from "../config/recorded.js";
 import { DirectApi } from "../media/direct.js";
 import { h, icon } from "./dom.js";
 
@@ -5,25 +7,42 @@ import { h, icon } from "./dom.js";
 const link = (href        , text        ) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 
 /** On every screen. It speaks of the house log only: what streams while you sign is said next to the camera. */
-export const storedBadge = () => h("p", { className: "stored" }, icon("lock"), h("span", {}, "House log: ", h("strong", {}, "Stored on this device only")));
+export const storedBadge = (what = "House log") => h("p", { className: "stored" }, icon("lock"), h("span", {}, `${what}: `, h("strong", {}, "Stored on this device only")));
 
 /** With the visitor's own key, or with a code from us. */
                                  
 
-/** The first page. Each way says what it needs before anyone presses it. */
+/** What the product does, in three small pictures with their words. For someone who has never seen a signed conversation. The second and third are frames of the recorded session. */
+const scene = () => h("ol", { className: "scene" },
+  h("li", {}, h("div", { className: "shot looking" }, h("p", { className: "looks-away" }, icon("away"), h("span", {}, "Looking away")), h("p", { className: "bubble" }, icon("bubble"), "\"What time will you be home?\"")), h("p", {}, "Someone speaks behind you. You are looking away.")),
+  h("li", {}, h("div", { className: "shot" }, h("img", { src: "recorded/waiting.jpg", alt: "The screen with an amber edge. It shows the words that were said, and tells the person who spoke that they were not read yet." })), h("p", {}, "The words wait until you look back. The one who spoke sees that, too.")),
+  h("li", {}, h("div", { className: "shot signer" }, h("img", { src: "recorded/signing.jpg", alt: "Someone signs in front of the screen." }), RECORDED_SIGNER.simulated ? h("p", { className: "on-frame" }, RECORDED_SIGNER.simulated.short) : null, h("p", { className: "bubble" }, icon("speaker"), "\"I'll be late.\"")), h("p", {}, "You answer in American Sign Language (ASL). The screen says it out loud.")));
+
+/** What runs on this device, what runs at Sign-Speak, and what limits live use. */
+const whatRuns = () => h("section", { className: "runs", "aria-labelledby": "runs-title" }, h("h2", { id: "runs-title" }, "What runs where"),
+  h("ul", {},
+    h("li", {}, icon("lock"), h("span", {}, h("strong", {}, "On this device: "), "the page, face and hand tracking, your notes.")),
+    h("li", {}, icon("cloud"), h("span", {}, h("strong", {}, "At Sign-Speak, the company whose AI reads the signing: "), "signing and speech into text, text into a voice. It gets your picture only while you sign, and the room's sound only while Captions are on. It keeps what it gets and may train its AI with it.")),
+    h("li", {}, icon("clock"), h("span", {}, h("strong", {}, "Live use is limited: "), "your own credit, or a code with a daily limit. Watching uses nothing."))));
+
+/** The first page: what this is and for whom, then the ways in. Each way says what it needs before anyone presses it. */
 export function entryPage(o                                                                )              {
   const way = (id        , primary         , title        , text        , label        , fn            ) => h("section", { className: "way", "aria-labelledby": `${id}-title` },
-    h("h2", { id: `${id}-title` }, title), h("p", {}, text), h("button", { type: "button", id, className: primary ? "primary" : "", on: { click: fn } }, label));
+    h("h3", { id: `${id}-title` }, title), h("p", {}, text), h("button", { type: "button", id, className: primary ? "primary" : "", on: { click: fn } }, label));
   return h("main", { className: "consent entry", "aria-labelledby": "entry-title" },
-    h("div", { className: "consent-top" }, h("p", { className: "brand" }, "Eyeline"), storedBadge()),
-    h("p", { className: "lead" }, "One screen for a home that signs and speaks."),
-    h("p", {}, "See what was said while you were looking away. Answer it in ASL. Leave a signed note, ask for it later, and get your own video back."),
-    h("h1", { id: "entry-title" }, "Three ways in"),
+    h("div", { className: "consent-top" }, h("p", { className: "brand" }, "Eyeline"), storedBadge("Your notes")),
+    h("h1", { id: "entry-title", className: "lead" }, "What is said while you look away waits for you. Your signed answer is said out loud."),
+    h("p", { className: "for-whom" }, "A shared screen for the kitchen or living room, for Deaf people who live with people who speak."),
+    h("button", { type: "button", className: "primary watch-first", on: { click: o.onWatch } }, "Watch a recorded session"), // on a phone the ways in are far down
+    scene(),
+    h("p", { className: "small" }, "It works while captions are on. You turn them on, for up to 3 minutes at a time. Also: a fridge note, in your own language."),
+    h("p", { className: "tried" }, `A prototype. ${MADE_BY} ${TRIED} It does not replace family members learning ASL, or interpreters.`),
+    h("h2", {}, "Three ways in"),
     h("div", { className: "ways" },
-      way("watch", true, "Watch a recorded session", "No key, no camera. About a minute and a half; you can stop it and step through it.", "Watch", o.onWatch),
-      way("way-key", false, "Use your own Sign-Speak API key", "For judges. The live version, with your camera. The key stays in this page and never reaches our server.", "Enter a key", o.onKey),
-      way("way-code", false, "Use an access code", "For people we invited to try it. Runs on our server.", "Enter a code", o.onCode)),
-    about());
+      way("watch", true, "Watch a recorded session", "Under two minutes. No key, no camera. The signer is computer-made, in the place of a real person.", "Watch", o.onWatch),
+      way("way-key", false, "Use your own Sign-Speak API key", "If you have a Sign-Speak account. Live, with your camera, on your own credit. Your key never reaches our server.", "Enter a key", o.onKey),
+      way("way-code", false, "Use an access code", "If you got a code from us. Live, with your camera. We pay for the use, up to a daily limit.", "Enter a code", o.onCode)),
+    whatRuns(), about());
 }
 
 /** Shown before anything starts. Both boxes begin empty, except when only the code was wrong. */
@@ -38,6 +57,8 @@ export function consentCard(o                                                   
   const start = h("button", { type: "button", className: "primary", on: { click: () => void go(true) } }, o.sample ? "Start with the synthetic signer" : "Start with my camera");
   const without = h("button", { type: "button", on: { click: () => void go(false) } }, "Start without a camera");
   const why = h("p", { className: "small", role: "status" });
+  /** The reason stands under the field. On a phone both have to be in view. */
+  const show = (text        ) => { problem.textContent = text; secret.focus(); problem.scrollIntoView({ block: "center" }); };
   const filled = () => !own || DirectApi.looksRight(secret.value);
   let busy = false;
   const sync = () => {
@@ -50,17 +71,17 @@ export function consentCard(o                                                   
     const wrong = await o.onStart({ camera: useCamera, secret: value });
     // Once it works, the key is only where the requests are made.
     if (!wrong) { secret.value = ""; return; }
-    busy = false; problem.textContent = wrong; sync(); secret.focus();
+    busy = false; sync(); show(wrong);
   };
   for (const e of [adult, camera]) e.addEventListener("change", sync);
   secret.addEventListener("input", () => { problem.textContent = ""; sync(); }); sync();
   const fact = (name                            , title        , text        ) => h("li", {}, icon(name), h("span", {}, h("strong", {}, title), " ", text));
   // Once the field is on the page, so that the reason is read out and the cursor is there.
   const refused = o.refused;
-  if (refused) setTimeout(() => { problem.textContent = refused.why; secret.focus(); });
+  if (refused) setTimeout(() => { show(refused.why); });
   return h("main", { className: "consent", "aria-labelledby": "consent-title" },
     h("div", { className: "consent-top" }, h("p", { className: "brand" }, "Eyeline"), storedBadge()),
-    h("p", { className: "lead" }, "One screen for a home that signs and speaks."),
+    h("p", { className: "lead" }, "Words said while you look away wait for you. Answer in ASL, and the screen says it out loud."),
     o.mock && h("p", { className: "mock-note" }, "Simulated recognition: no picture leaves this device. The text below describes the live version."),
     h("div", { className: "consent-two" },
       h("section", {},
@@ -68,12 +89,13 @@ export function consentCard(o                                                   
         h("ul", { className: "facts" },
           fact("camera", "Camera.", "Your picture leaves this device only while you sign. It goes to Sign-Speak, which reads ASL."),
           fact("away", "Face direction.", "Worked out on this device. Not stored, not sent."),
-          fact("speaker", "Sound.", "Captions start off."),
+          fact("speaker", "Sound.", "Captions start off. They send everyone's speech to Sign-Speak. Ask the room first."),
           fact("alert", "Sign-Speak", "keeps what it gets and may train its AI with it."),
+          o.mock ? null : fact("clock", "Live use is limited.", own ? "It uses the credit of your Sign-Speak account." : "An access code has a daily time limit."),
           guest ? fact("trash", "Your choice.", "Taking part is up to you, and you can stop at any time. You can ask us to have the data of your try deleted: tell the person who invited you the day and time.") : null)),
       h("section", { className: "agree" },
         field ? h("div", { className: "secret" }, h("label", { for: "secret" }, own ? "Your Sign-Speak API key" : "Access code"), secret, problem,
-          h("p", { className: "small", id: "secret-about" }, own ? "It goes straight from this page to api.sign-speak.com and nowhere else. It is not saved, and our server never sees it. Closing or reloading the tab removes it. Live use counts on your Sign-Speak account." : o.mock ? "The simulated version works without one." : "It is in the invitation you got from us. This page keeps it in its memory, also when you reload. \"Erase all and leave\" removes it.")) : null,
+          h("p", { className: "small", id: "secret-about" }, own ? "It goes straight from this page to api.sign-speak.com and nowhere else. It is not saved, and our server never sees it. Closing or reloading the tab removes it." : o.mock ? "The simulated version works without one." : "It is in the invitation you got from us. This page keeps it in its memory, also when you reload. \"Erase all and leave\" removes it.")) : null,
         h("label", { className: "check", for: "agree-terms" }, adult, h("span", {}, "I am 18 or older and agree to Sign-Speak's ", link("https://www.sign-speak.com/legal/customer", "EULA"), " and ", link("https://www.sign-speak.com/legal/privacy", "Privacy Policy"), ".")),
         h("label", { className: "check", for: "agree-camera" }, camera, h("span", {}, guest ? "I take part by choice, and I agree to this camera use." : "I agree to this camera use.")),
         h("div", { className: "row" }, start, o.sample ? null : without), why,
@@ -94,5 +116,5 @@ export function consentCard(o                                                   
 
 const about = () => h("details", {}, h("summary", {}, "About Eyeline"),
       h("p", {}, "\"Hold what is said while I look away\" is off until you turn it on. It uses the direction of your face, not your eyes. That is worked out on this device, not stored and not sent."),
-      h("p", {}, "This is an AI prototype and it makes mistakes. It works in ASL and English, for short sessions, not all day."),
+      h("p", {}, `This is an AI prototype and it makes mistakes. ${MADE_BY} ${TRIED} It works in ASL and English, for short sessions, not all day. These pages are in written English only. There is no ASL version yet.`),
       h("p", {}, "It does not replace family members learning ASL, or interpreters. For medical, legal or emergency situations, use a qualified interpreter."));

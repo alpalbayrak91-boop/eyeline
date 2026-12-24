@@ -15,12 +15,13 @@ import { Mixer } from "../media/mixer.js";
 import { ClipRecorder } from "../media/recorder.js";
 import { BrowserStore } from "../media/store.js";
 import { Vision } from "../media/vision.js";
-import { RECORDED_SIGNER } from "../config/recorded.js";
+import { RECORDED_SIGNER, STAND_IN } from "../config/recorded.js";
 import { SENTENCES } from "../config/sentences.js";
 import { accessCode, forgetAccessCode, openAccessCode, setAccessCode } from "./access-code.js";
+import { AtTheScreen, LINGER, PASSING, SIGNING,             } from "./at-the-screen.js";
 import { band } from "./bands.js";
 import { consentCard, entryPage, storedBadge,          } from "./consent.js";
-import { h } from "./dom.js";
+import { h, setText } from "./dom.js";
 import { HomeScreen } from "./home.js";
 import { mockBand } from "./mock-band.js";
 import { SampleSigner } from "./sample.js";
@@ -145,6 +146,7 @@ async function showConsent(way     , refused                                   )
   root.replaceChildren(consentCard({
     way, mock, sample: samples.length > 0, askCode: !accessCode() && (!samples.length || !!refused), refused, onBack: showEntry,
     onStart: async ({ camera: useCamera, secret }) => {
+      if (typeof RTCPeerConnection === "undefined" || !HTMLCanvasElement.prototype.captureStream) return "This browser can't run the live version. Try the newest Chrome, Edge or Safari, or watch the recorded session.";
       mixer.open();
       if (way === "key") {
         const mine = new DirectApi(secret);
@@ -157,9 +159,9 @@ async function showConsent(way     , refused                                   )
       const top = h("div", { id: "top-bands" },
         mock ? mockBand(controller, () => (channel instanceof MockChannel ? channel : null), setLook) : null,
         own ? band("own-key", "Your own Sign-Speak key is in use.", "It is only in this page's memory.", ["Forget key", () => void forgetKey()]) : null,
-        samples.length ? band("sample", "Synthetic signer: Sign-Speak avatar used as camera input.", "This tests our plumbing. It says nothing about accuracy with real signers.") : null,
+        samples.length ? band("sample", "Sign-Speak's avatar is used as camera input.", "This tests our plumbing. It says nothing about accuracy with real signers.") : null,
         tape ? band("recorded", "Recording this visit's events.", "No picture and no sound are in the file.", ["Save the recording", saveTape]) : null);
-      screen = new HomeScreen(c, { video: camera.video, topBands: top, mock, onZoom: (on) => camera.setManualZoom(on) });
+      screen = new HomeScreen(c, { video: camera.video, topBands: top, mock, signer: samples.length ? STAND_IN : null, onZoom: (on) => camera.setManualZoom(on) });
       root.replaceChildren(screen.el);
       screen.render(controller.view());
       screen.el.querySelector             ("#stage") .focus();
@@ -187,28 +189,49 @@ async function watch() {
   const clock = new ManualClock(Date.now());
   let paused = false, skipping = false;
   let last = performance.now();
-  const timer = setInterval(() => { const now = performance.now(); if (!paused && !skipping) clock.advance(Math.min(200, now - last)); last = now; }, 50);
-  const noteVideo = fetch(RECORDED_SIGNER.video).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
-  const player             = new Controller(tapeDeps(t, clock, () => player, () => { over = true; end.textContent = "The recording is over."; },
+  /** The moment on the screen, how much longer it stays, and whether to stop at the next one. */
+  let beat         = "connect", linger = 0, stopNext = false;
+  const timer = setInterval(() => {
+    const now = performance.now(), ms = Math.min(200, now - last); last = now;
+    if (paused || skipping) return;
+    if (linger > 0) { linger -= ms; return; }
+    clock.advance(beat === "connect" ? ms * 4 : ms); // nobody needs to watch a connection being made
+  }, 50);
+  const stop = (on         ) => { paused = on; setText(pause, on ? "Resume" : "Pause"); person.pause(on); };
+  const signer = RECORDED_SIGNER;
+  const noteVideo = fetch(signer.clips.note).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  const player             = new Controller(tapeDeps(t, clock, () => player, () => { over = true; stopNext = false; stop(false); end.textContent = "The recording is over."; const had = [pause, next].includes(document.activeElement                     ); pause.hidden = next.hidden = true; setText(again, "Watch again"); setText(leaveIt, "Back to the start"); person.finish(); if (had) again.focus(); },
     () => noteVideo));
-  const end = h("span", {}, `${live ? `Recorded from a live run on ${madeOn}. The signer here is a synthetic avatar. ` : "Simulated recognition. "}Buttons press themselves, the looks away are scripted.`);
+  const end = h("span", {}, `${live ? `Made on ${madeOn}, with Sign-Speak's avatar. ` : "Simulated recognition. "}No sound. Looks away are scripted, some waits are shorter or longer.`);
   const leave = () => { void player.leave(); location.reload(); };
-  const pause = h("button", { type: "button", id: "pause", on: { click: () => { paused = !paused; pause.textContent = paused ? "Go on" : "Pause"; } } }, "Pause");
+  const pause = h("button", { type: "button", id: "pause", on: { click: () => { stopNext = false; stop(!paused); } } }, "Pause");
   const next = h("button", { type: "button", id: "next-step", on: { click: () => void skip() } }, "Next step");
-  /** Runs quickly to the next card, then waits there for as long as the reader wants. */
+  /** Runs quickly to the next moment and waits there for as long as the reader wants. Signing is played, not stopped at its first picture. */
   const skip = async () => {
     if (skipping) return;
-    skipping = true;
-    const now = player.view().card?.id;
-    for (let ms = 0; ms < 30_000 && !over; ms += 50) { clock.advance(50); await new Promise((ok) => { setTimeout(ok); }); const c = player.view().card; if (c && c.id !== now) break; }
-    skipping = false; paused = !over; pause.textContent = paused ? "Go on" : "Pause";
+    skipping = true; stopNext = false; stop(false);
+    const from = beat;
+    for (let ms = 0; ms < 30_000 && !over && (beat === from || PASSING.has(beat)); ms += 50) { clock.advance(50); await new Promise((ok) => { setTimeout(ok); }); }
+    skipping = false; last = performance.now();
+    if (over) return;
+    linger = 0; stopNext = SIGNING.has(beat);
+    if (!stopNext) stop(true);
   };
-  const el = new HomeScreen(player, { video: document.createElement("video"), recorded: true, signer: RECORDED_SIGNER.simulated, topBands: h("div", { id: "top-bands" }, h("div", { className: "band recorded", role: "region", "aria-label": "Recorded session" },
-    h("strong", {}, "Recorded session, not live."), end, pause, next,
-    h("button", { type: "button", id: "replay", on: { click: () => { off(); clearInterval(timer); void player.leave(); void watch(); } } }, "Start over"),
-    h("button", { type: "button", id: "leave-recording", on: { click: leave } }, "Leave the recording"))) });
+  const again = h("button", { type: "button", id: "replay", on: { click: () => { off(); clearInterval(timer); void player.leave(); void watch(); } } }, "Start over");
+  const leaveIt = h("button", { type: "button", id: "leave-recording", on: { click: leave } }, "Leave");
+  const person = new AtTheScreen({ clips: signer.clips, rest: signer.rest, label: signer.simulated, buttons: [pause, next, again, leaveIt] });
+  const el = new HomeScreen(player, { video: document.createElement("video"), recorded: true, signer: signer.simulated, person: person.el,
+    topBands: h("div", { id: "top-bands" }, h("div", { className: "band recorded", role: "region", "aria-label": "Recorded session" }, h("strong", {}, "Recorded session, not live."), end)) });
   root.replaceChildren(el.el);
-  const off = player.subscribe((v) => { if (!over) el.render(v); });
+  el.el.addEventListener("click", (e) => { if (!person.el.contains(e.target        )) person.hint(); });
+  const off = player.subscribe((v) => {
+    if (over) return;
+    el.render(v); person.update(v);
+    const id = person.beat;
+    if (id === beat) return;
+    beat = id; linger = skipping ? 0 : LINGER[id] ?? 0;
+    if (stopNext) { stopNext = false; stop(true); }
+  });
   el.el.querySelector             ("#stage") .focus();
   void player.start({ camera: true, guide: true });
 }
@@ -221,7 +244,7 @@ controller.subscribe((v) => {
   camera.steady(v.facts.turn !== "none");
   sampleSigner?.onView(v);
   // During the visit the simulation reads the sentence of the step, however often someone signs.
-  if (channel instanceof MockChannel) channel.setExpected(({ warmup: SENTENCES.warmup, answer: SENTENCES.answer, note: SENTENCES.note, ask: SENTENCES.ask }                                    )[v.guide]?.sign ?? null);
+  if (channel instanceof MockChannel) channel.setExpected(({ answer: SENTENCES.answer, note: SENTENCES.note, ask: SENTENCES.ask }                                    )[v.guide]?.sign ?? null);
 });
 
 document.addEventListener("keydown", (e) => {
