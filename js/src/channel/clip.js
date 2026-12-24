@@ -47,8 +47,8 @@ export class ClipChannel                    {
         await this.#wait(LOOK_EVERY_MS);
       }
     } catch (e) {
-      const { code = "network", message = "" } = e                                       ;
-      this.#emit({ type: "error", error: { type: "api_error", code, message }, fatal: true });
+      const { code = "network", message = "", reason } = e                                                               ;
+      this.#emit({ type: "error", error: { type: "api_error", code, message, ...(reason ? { reason } : {}) }, fatal: true });
     }
   }
   /** Waits as long as the service asks when it is busy, at most twice. */

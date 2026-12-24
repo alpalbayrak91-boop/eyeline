@@ -25,6 +25,7 @@ import { h, setText } from "./dom.js";
 import { HomeScreen } from "./home.js";
 import { mockBand } from "./mock-band.js";
 import { SampleSigner } from "./sample.js";
+import { FAULTS, forgetInvitation, isInvited, openInvitation, REFUSED, takeInvitation, withSpareCode } from "./invitation.js";
 
 const root = document.getElementById("app") ;
 const server = new HttpApi(document.querySelector                 ('meta[name="eyeline-api"]') .content);
@@ -36,12 +37,13 @@ const mixer = new Mixer("audio/dana.mp3");
 const recorder = new ClipRecorder(() => camera.recorded());
 /**
  * The part of the address after # is never sent to a server by the browser.
- * k=code, scenario=name (simulation only), sample=a.mp4,b.mp4 (synthetic signer), tape=1 (offer to save this visit as a recording).
+ * k=code, invite=id.word (a community's link), scenario=name (simulation only), sample=a.mp4,b.mp4 (synthetic signer), tape=1 (offer to save this visit as a recording).
  */
 const params = new URLSearchParams(location.hash.slice(1));
 openAccessCode(params.get("k"));
+const invitation = takeInvitation(params);
 /** The code leaves the address bar at once, so that a shared screen or a video does not show it. A reload of this tab still knows it. */
-if (params.has("k")) { params.delete("k"); history.replaceState(null, "", `${location.pathname}${location.search}${String(params) ? `#${decodeURIComponent(String(params))}` : ""}`); }
+if (params.has("k") || invitation) { params.delete("k"); history.replaceState(null, "", `${location.pathname}${location.search}${String(params) ? `#${decodeURIComponent(String(params))}` : ""}`); }
 else if (history.state) history.replaceState(null, ""); // an earlier version of this page kept the code there
 const samples = (params.get("sample") ?? "").split(",").filter((s) => /^[\w-]+\.(?:mp4|webm)$/.test(s));
 const taping = params.get("tape") === "1";
@@ -62,13 +64,13 @@ let slow = false;
 
 /** The simulation promises that no picture leaves this device, so it sends an empty stand-in for the clip. */
 const clipApi          = {
-  sendClip: (o) => api().sendClip(own || health?.mode === "live" ? o : { ...o, file: new Blob([new Uint8Array(16)], { type: o.file.type }) }),
+  sendClip: (o) => own ? api().sendClip(o) : withSpareCode((code) => server.sendClip({ ...o, code, ...(health?.mode === "live" ? {} : { file: new Blob([new Uint8Array(16)], { type: o.file.type }) }) })),
   clipResult: (id) => api().clipResult(id),
 };
 
 const deps       = {
   clock: systemClock, store: new BrowserStore(),
-  api: { session: (o) => api().session(o), beat: (o) => api().beat(o), end: (id) => api().end(id), say: (o) => api().say(o) },
+  api: { session: (o) => own ? own.session() : withSpareCode((code) => server.session({ ...o, code: code || undefined })), beat: (o) => api().beat(o), end: (id) => api().end(id), say: (o) => api().say(o) },
   interpret: rulesInterpreter, newId: taping ? countedIds() : undefined,
   openChannel(grant              ) {
     camera.keep(grant.transport === "webrtc");
@@ -79,7 +81,7 @@ const deps       = {
   },
   openClips: () => new ClipChannel({ clock: systemClock, api: clipApi, take: () => recorder.take(), code: accessCode() }),
   onInput: (i) => tape?.input(i),
-  watch: () => void watch(), ownKey: () => !!own, codeRefused: () => void codeRefused(),
+  watch: () => void watch(), ownKey: () => !!own, codeRefused: () => void codeRefused(), useKey: () => void useKey(), invited: isInvited,
   media: {
     async startCamera() {
       if (samples.length) { await camera.startSample(`samples/${samples[0]}`); camera.track(); return; }
@@ -106,9 +108,10 @@ const sampleSigner = samples.length ? new SampleSigner(controller, camera, sampl
 
 function setLook(mode             ) { look = mode; if (mode !== "camera") controller.setFacing(mode === "facing"); }
 
-function message(title        , body        ) {
+/** `again` really tries the same thing again. Without it the button leads to the first page. */
+function message(title        , body        , again             ) {
   root.replaceChildren(h("main", { className: "consent" }, storedBadge(), h("h1", {}, title), h("p", {}, body),
-    h("div", { className: "row" }, h("button", { type: "button", on: { click: showEntry } }, "Try again"), h("button", { type: "button", id: "watch", on: { click: () => void watch() } }, "Watch a recorded session"))));
+    h("div", { className: "row" }, h("button", { type: "button", on: { click: () => (again ?? showEntry)() } }, again ? "Try again" : "Other ways in"), h("button", { type: "button", id: "watch", on: { click: () => void watch() } }, "Watch a recorded session"))));
 }
 
 /** Three ways in. Nothing is asked for and nothing is sent before one of them is chosen. */
@@ -121,15 +124,32 @@ function dropKey() { own?.forget(); own = null; }
 /** Hangs up while the key still works, then starts the page anew: nothing of the key is left in memory. */
 async function forgetKey() {
   await Promise.race([controller.leave(), new Promise((ok) => { setTimeout(ok, 1500); })]);
-  dropKey(); forgetAccessCode(); location.reload();
+  dropKey(); forgetAccessCode(); forgetInvitation(); location.reload();
 }
 /** Back to the field, with the reason next to it. The person agreed a moment ago, on this page: the boxes stay as they were. */
 let agreedCamera = false;
 async function codeRefused() {
   const why = accessCode() ? "That code was not accepted. Check it and try again." : "Enter your access code to start.";
-  forgetAccessCode(); screen = null;
+  const wasInvited = isInvited();
+  forgetAccessCode(); forgetInvitation(); screen = null;
   await controller.backToConsent();
+  // Whoever came with a community's link never saw a code, so there is nothing to type again.
+  if (wasInvited) { document.body.dataset.status = "consent"; return message(...REFUSED); }
   await showConsent("code", { camera: agreedCamera, why });
+}
+
+/** From a used-up code to the visitor's own key. The code is not needed there. */
+async function useKey() {
+  forgetAccessCode(); forgetInvitation(); screen = null;
+  await controller.backToConsent();
+  await showConsent("key");
+}
+async function openInvited() {
+  document.body.dataset.status = "consent";
+  root.replaceChildren(h("p", { className: "loading" }, "Opening your invitation"));
+  const fault = await openInvitation();
+  if (fault) return message(...FAULTS[fault], fault === "offline" ? () => void openInvited() : undefined);
+  await showConsent("code");
 }
 
 async function showConsent(way     , refused                                   ) {
@@ -138,13 +158,13 @@ async function showConsent(way     , refused                                   )
   if (way === "code" && !(refused && health)) {
     root.replaceChildren(h("p", { className: "loading" }, "Opening Eyeline"));
     try { health = await server.health(); } catch { health = null; }
-    if (!health?.ready) return message("Access codes don't work right now", "Our server is not reachable or not set up. Your own Sign-Speak key and the recorded session work without it.");
+    if (!health?.ready) return message("Access codes don't work right now", "Our server is not reachable or not set up. Your own Sign-Speak key and the recorded session work without it.", () => void showConsent("code"));
   } else if (way === "key") health = null;
   const mock = way === "code" && health?.mode === "mock";
   // While someone reads the page. A failure shows up when the camera starts.
   void vision.prepare().catch(() => {});
   root.replaceChildren(consentCard({
-    way, mock, sample: samples.length > 0, askCode: !accessCode() && (!samples.length || !!refused), refused, onBack: showEntry,
+    way, mock, sample: samples.length > 0, askCode: !accessCode() && (!samples.length || !!refused), refused, invited: way === "code" && isInvited(), onBack: showEntry,
     onStart: async ({ camera: useCamera, secret }) => {
       if (typeof RTCPeerConnection === "undefined" || !HTMLCanvasElement.prototype.captureStream) return "This browser can't run the live version. Try the newest Chrome, Edge or Safari, or watch the recorded session.";
       mixer.open();
@@ -181,7 +201,7 @@ async function watch() {
   await controller.leave();
   screen = null;
   const file = await fetch("recorded/session.jsonl").then((r) => (r.ok ? r.text() : null)).catch(() => null);
-  if (!file) return message("The recorded session did not load", "Please check the connection and try again.");
+  if (!file) return message("The recorded session did not load", "Please check the connection and try again.", () => void watch());
   const t = parseTape(file);
   const live = t.head.source === "live", madeOn = new Date(`${t.head.made}T12:00:00`).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
   let over = false;
@@ -240,7 +260,7 @@ let cameraOn = false;
 controller.subscribe((v) => {
   // A simulated head direction chosen before the camera was ready applies once it is.
   if (v.facts.camera !== cameraOn) { cameraOn = v.facts.camera; if (cameraOn && look !== "camera") queueMicrotask(() => setLook(look)); }
-  if (v.phase === "home") screen?.render(v); else if (screen) { forgetAccessCode(); showEntry(); } // "Erase all" also forgets the access code
+  if (v.phase === "home") screen?.render(v); else if (screen) { forgetAccessCode(); forgetInvitation(); showEntry(); } // "Erase all" also forgets the access code
   camera.steady(v.facts.turn !== "none");
   sampleSigner?.onView(v);
   // During the visit the simulation reads the sentence of the step, however often someone signs.
@@ -256,8 +276,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === " " && !t.closest("button, a, summary")) { e.preventDefault(); c.toggleTurn(); }
   else if (/^[123]$/.test(e.key)) c.choose(Number(e.key));
 });
-// A judge's link pasted into a tab that is already open only changes the part after #.
-window.addEventListener("hashchange", () => { if (new URLSearchParams(location.hash.slice(1)).has("k")) location.reload(); });
+// A link pasted into a tab that is already open only changes the part after #.
+window.addEventListener("hashchange", () => { const p = new URLSearchParams(location.hash.slice(1)); if (p.has("k") || /invite/i.test(location.hash)) location.reload(); });
 window.addEventListener("pagehide", () => { void controller.leave(); dropKey(); });
 document.addEventListener("visibilitychange", () => controller.setHidden(document.hidden));
-if (accessCode() || samples.length || params.has("scenario")) void showConsent("code"); else showEntry();
+if (invitation) void openInvited(); else if (accessCode() || samples.length || params.has("scenario")) void showConsent("code"); else showEntry();

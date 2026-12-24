@@ -46,7 +46,7 @@ export function entryPage(o                                                     
 }
 
 /** Shown before anything starts. Both boxes begin empty, except when only the code was wrong. */
-export function consentCard(o                                                                                                                                                                                                                                                                                                                                                                                                            )              {
+export function consentCard(o                                                                                                                                                                                                                                                                                                                                                                                                                                                                               )              {
   const adult = h("input", { type: "checkbox", id: "agree-terms" });
   const camera = h("input", { type: "checkbox", id: "agree-camera" });
   const own = o.way === "key", guest = !own && !o.mock, field = own || o.askCode;
@@ -75,7 +75,7 @@ export function consentCard(o                                                   
   };
   for (const e of [adult, camera]) e.addEventListener("change", sync);
   secret.addEventListener("input", () => { problem.textContent = ""; sync(); }); sync();
-  const fact = (name                            , title        , text        ) => h("li", {}, icon(name), h("span", {}, h("strong", {}, title), " ", text));
+  const fact = (name                            , title        , ...text                   ) => h("li", {}, icon(name), h("span", {}, h("strong", {}, title), " ", ...text));
   // Once the field is on the page, so that the reason is read out and the cursor is there.
   const refused = o.refused;
   if (refused) setTimeout(() => { show(refused.why); });
@@ -92,7 +92,7 @@ export function consentCard(o                                                   
           fact("speaker", "Sound.", "Captions start off. They send everyone's speech to Sign-Speak. Ask the room first."),
           fact("alert", "Sign-Speak", "keeps what it gets and may train its AI with it."),
           o.mock ? null : fact("clock", "Live use is limited.", own ? "It uses the credit of your Sign-Speak account." : "An access code has a daily time limit."),
-          guest ? fact("trash", "Your choice.", "Taking part is up to you, and you can stop at any time. You can ask us to have the data of your try deleted: tell the person who invited you the day and time.") : null)),
+          guest ? fact("trash", "Your choice.", "Taking part is up to you, and you can stop at any time. You can ask us to have the data of your try deleted: tell the person who invited you, or who posted the link, the day and time. Or write only the day and time at ", link("https://github.com/alpalbayrak91-boop/eyeline/issues", "eyeline/issues"), ", which everyone can read.") : null)),
       h("section", { className: "agree" },
         field ? h("div", { className: "secret" }, h("label", { for: "secret" }, own ? "Your Sign-Speak API key" : "Access code"), secret, problem,
           h("p", { className: "small", id: "secret-about" }, own ? "It goes straight from this page to api.sign-speak.com and nowhere else. It is not saved, and our server never sees it. Closing or reloading the tab removes it." : o.mock ? "The simulated version works without one." : "It is in the invitation you got from us. This page keeps it in its memory, also when you reload. \"Erase all and leave\" removes it.")) : null,
@@ -110,6 +110,7 @@ export function consentCard(o                                                   
         h("li", {}, "What your sentence means, and which note answers a question, is worked out on this device. No other company gets your words."),
         own ? h("li", {}, "With your own key, our server is not part of the live version. This page talks to Sign-Speak directly. A key made only for this, and deleted afterwards, is the careful way.") : null,
         guest ? h("li", {}, "Your access code stays in this page's memory and goes only to our server. Reloading or closing the tab hands it to the browser's storage for this tab, so that a reload does not ask again. \"Erase all and leave\" removes it. A link that carries the code may stay in your browser's history.") : null,
+        o.invited ? h("li", {}, "Your invitation link opened a set of access codes on this device. The page uses one of them and sends only that one to our server. When its time for today is used up, or it has ended, the page tries up to three others. They stay in this page's memory and are gone when you reload, leave or close it. Everyone with the link shares their live time, and one internet connection gets up to 12 minutes a day.") : null,
         h("li", {}, "The recorded session needs no camera and sends nothing."))),
     about());
 }

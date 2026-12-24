@@ -10,16 +10,19 @@ export class ApiFailure extends Error {
   line                                                             ;
   /** How long to wait before asking again, when the server said so. */
   retryMs               ;
-  constructor(status        , code        , message        , extra                                                                     = {}) {
+  /** Why our own server refused: `budget_used_up`, `daily_limit` ... (server/README.md). */
+  reason               ;
+  constructor(status        , code        , message        , extra                                                                                       = {}) {
     super(message); this.status = status; this.code = code;
     this.line = typeof extra.ticket === "string" && typeof extra.position === "number" ? { ticket: extra.ticket, position: extra.position, waitMs: Number(extra.retry_after_ms) || 0 } : null;
     this.retryMs = Number(extra.retry_after_ms) || null;
+    this.reason = typeof extra.reason === "string" ? extra.reason : null;
   }
 }
 
                       
                                                                                                            
-                                                                                                                                     
+                                                                                                                                                                                                
                                       
                                                                                       
  

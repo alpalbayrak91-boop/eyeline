@@ -223,7 +223,7 @@ export class HomeScreen {
       h("span", {}, "Sign-Speak is answering slowly right now. It is not your signing. You can wait, type, or watch the recorded session from the first page.")),
     dana && h("div", { className: "band captions", role: "region", "aria-label": "Captions" }, h("span", {}, "Captions on for Dana only. Your microphone is off. ", this.#left)),
     clips && h("div", { className: "band", role: "region", "aria-label": "Short clip mode" },
-      h("span", {}, this.#mock ? "Short clips, slower. Simulated: your clip stays here." : `${v.full ? "Both live places are in use. " : ""}Short clips, slower. Each clip is sent after you finish signing, with a few seconds from before it.`),
+      h("span", {}, this.#mock ? "Short clips, slower. Simulated: your clip stays here." : `${v.full ? "All live places are in use. " : ""}Short clips, slower. Each clip is sent after you finish signing, with a few seconds from before it.`),
       h("button", { type: "button", "data-key": "live", on: { click: () => void this.#c.connect() } }, "Try to go live")),
     ending && h("div", { className: "band", role: "region", "aria-label": "Live time" },
       h("span", {}, "This live turn ends soon."),

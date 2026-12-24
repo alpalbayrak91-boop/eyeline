@@ -13,6 +13,7 @@ import { Gate, GATE,                           } from "../core/gate.js";
 import * as H from "../core/household.js";
                                                                  
                                              
+import { limitNotice, notLonger } from "./limits.js";
 import { clipOffset, entries, playFrom, recall, shortlist,             } from "../core/memory.js";
 import { canStartTurn, FRAME_WORDS, frameStatus, INITIAL, mayRecord, mayStream, reduce, TIMER_WORDS,                                          } from "../core/machine.js";
 import { sentence, statement } from "../core/speech.js";
@@ -40,6 +41,10 @@ export const TIMES = {
                          
                                          
                      
+                                                               
+                      
+                                                                   
+                          
                                                                                                
                            
                        
@@ -90,7 +95,7 @@ export const TIMES = {
 
 const NO_ANSWER = "Sign-Speak did not answer in time", NO_ANSWER_WHY = "That is the service or the network, not your signing. Try once more, type, or watch the recorded session.";
 const LOST = "Some of your picture did not arrive";
-const IN_LINE = "Both live places are in use";
+const IN_LINE = "All live places are in use";
 const SIGN_AGAIN         = { id: "sign_again", label: "Sign it again", first: true };
 const AGAIN_1         = { ...SIGN_AGAIN, n: 1 };
 const END_GUIDE         = { id: "end_guide", label: "End the tour" };
@@ -103,6 +108,7 @@ const LEAVE_NOTE         = { id: "leave_note", label: "Leave a note" };
 export const TOUR = { wait: "1 of 2. What is said while you look away can wait for you", answer: "2 of 2. You answer in ASL, the screen says it out loud", note: "One more thing" }         ;
 const LOADING = "One moment";
 const CLIPS         = { id: "clip_mode", label: "Use short clips instead" };
+const OWN_KEY         = { id: "own_key", label: "Use my own Sign-Speak key" };
 
 /** Waits for an answer event, or for a second. */
 class Acks {
@@ -246,7 +252,7 @@ export class Controller {
       if (grant.leaseId) this.#beatLater(mine);
       await ch.open();
     } catch (e) {
-      if (mine === this.#session) { const known = e instanceof ApiFailure || e instanceof ChannelError; this.#failed(known ? e.code : "network", known ? e.retryMs : null, known ? e.status : 0); }
+      if (mine === this.#session) { const known = e instanceof ApiFailure || e instanceof ChannelError; this.#failed(known ? e.code : "network", known ? e.retryMs : null, known ? e.status : 0, e instanceof ApiFailure ? e.reason : null); }
     }
     this.#changed();
   }
@@ -485,6 +491,7 @@ export class Controller {
       case "ask_aloud": { const b = this.#batch; if (b) this.#showAct(b.line, [this.#messageWill({ type: "ask_person", args: { person: null, message: sentence(b.text, "?") }, refs: [], quote: b.text })]); break; }
       case "part": void this.#fixPart(arg, true); break;
       case "recorded": this.#d.watch?.(); break;
+      case "own_key": this.#d.useKey?.(); break;
       case "clip_mode": void this.useClips(); break;
       case "side": this.#gate.chooseSide(arg === "low" ? "low" : "high"); this.#show(null); this.#syncHeld(); break;
       case "show_all": if (card.kind === "held") this.#show({ ...card, showAll: true, options: card.options.filter((o) => o.id !== id) }); break;
@@ -599,7 +606,7 @@ export class Controller {
     const r = await this.#d.api.beat({ leaseId: g.leaseId, callId: this.#channel?.callId() ?? null, inputSeconds: this.#inputSeconds, extend: true }).catch(() => null);
     if (g !== this.#grant) return;
     if (r) this.#leaseEndsAt = this.#d.clock.now() + r.remainingSeconds * 1000;
-    if (this.#leaseEndsAt < before + 5000 && !isAsking(this.#card)) this.#notice("This turn can't be longer right now", "Everything you saved stays. You can connect again after it ends.", "plain", [CLOSE]);
+    if (this.#leaseEndsAt < before + 5000 && !isAsking(this.#card)) this.#notice("This turn can't be longer right now", notLonger(r?.notExtended ?? null, this.#d.clock.now()), "plain", [CLOSE]);
     this.#changed();
   }
 
@@ -689,7 +696,7 @@ export class Controller {
       case "asr.transcript.done": this.#heard(e.text, e.segments); break;
       case "usage.update": this.#inputSeconds = e.usage.input_seconds; break;
       case "error":
-        if (e.fatal) this.#failed(e.error.code, (e.error                               ).retry_after_ms ?? null);
+        if (e.fatal) this.#failed(e.error.code, (e.error                               ).retry_after_ms ?? null, 0, (e.error                       ).reason ?? null);
         else if (this.#facts.turn === "starting") { this.#turn = null; this.#set({ type: "turn_stop" }); this.#set({ type: "turn_result" }); this.#gate.manualStop(this.#d.clock.now()); }
         break;
       case "session.ended": if (this.#facts.conn !== "trouble" && this.#facts.conn !== "idle") this.#failed(e.reason); break;
@@ -698,13 +705,15 @@ export class Controller {
   }
 
   /** `status`: what Sign-Speak or our server answered. 0 when nothing answered at all; only then is it the connection. */
-  #failed(code        , retryMs                = null, status = 0) {
+  #failed(code        , retryMs                = null, status = 0, reason                = null) {
     const clips = this.#grant?.transport === "clip";
     void this.#hangUp();
     if (code === "bad_code" && this.#d.codeRefused) return this.#d.codeRefused();
     this.#set({ type: "lost" });
     const watch = this.#watchOption();
     const again         = { id: "reconnect", label: "Reconnect" };
+    const limit = limitNotice(reason, { clips, invited: !!this.#d.invited?.(), now: this.#d.clock.now() });
+    if (limit) return this.#notice(limit.title, `${limit.body} Your timers, list and notes still work, and you can type.`, "problem", [...(limit.clips ? this.#clipOption() : []), ...(limit.again ? [again] : []), ...(this.#d.useKey ? [OWN_KEY] : []), TYPE_IT, ...watch]);
     if (/^(?:quota_exceeded|insufficient_credits|account_suspended)$/.test(code)) return this.#notice("Live time is used up", "Your timers, list and notes still work. You can type.", "problem", [TYPE_IT, ...watch]);
     const own = !!this.#d.ownKey?.(), answer = /^[a-z_]{3,40}$/.test(code) && code !== "http" ? ` (${status}, ${code})` : ` (${status})`;
     if (/^(?:rate_limited|too_many_requests|store_busy)$/.test(code) || (status === 429 && !/^(?:slots_full|too_many_waiting)$/.test(code))) {
