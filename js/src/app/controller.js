@@ -40,6 +40,8 @@ export const TIMES = {
                          
                                          
                      
+                                                                                               
+                           
                        
  
 
@@ -81,7 +83,7 @@ export const TIMES = {
 /** A reading that waits for "That is right", with its recording. Nothing is saved until then. */
                                                                                             
                                                                                    
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     
 
 const NO_ANSWER = "Sign-Speak did not answer in time", NO_ANSWER_WHY = "That is the service or the network, not your signing. Try once more, type, or watch the recorded session.";
 const LOST = "Some of your picture did not arrive";
@@ -346,7 +348,12 @@ export class Controller {
     this.#touch(); if (fromGate) this.#input({ type: "call", name: "startTurn", args: [] });
     if (!fromGate) this.#gate.manualStart(now);
     // A start while the last part is still being read continues the same sentence.
-    if (this.#turn) { this.#turn.active = true; this.#turn.cancelTimeout(); }
+    if (this.#turn) {
+      const t = this.#turn;
+      t.active = true; t.cancelTimeout();
+      // Except after typing: that sentence is over, and this one is new.
+      if (t.replaced) Object.assign(t, { replaced: false, purpose, texts: [], segments: [], confidence: null, skip: t.awaiting });
+    }
     else this.#turn = { purpose, confidence: null, signedMs: 0, partAt: now, countedFrom: this.#inputSeconds, behind: 0, shown: 0, ending: null, slrAt: 0, shifts: [], texts: [], awaiting: 0, active: true, stoppedAt: 0, startedAt: now, segments: [], openIds: this.#card?.kind === "held" ? this.#card.lineIds : [], cancelTimeout: () => {} };
     this.#doubt = null;
     const dark = !mayStream(this.#facts), resumed = this.#facts.turn === "reading";
@@ -387,6 +394,8 @@ export class Controller {
     if (!t) return;
     this.#touch();
     if (this.#guide === "answer") this.#guide = "answered";
+    // Typed while a signed sentence is still signed or read: the typed words count. The turn stays until its answer is in, so that the answer is not taken for the next one.
+    if (this.#turn) { this.stopTurn(); this.#turn.replaced = true; }
     // Typed in place of a reading that was wrong: the words are corrected, the signer's video stays with them.
     const d = card?.kind === "type" && !this.#fixing ? this.#doubt : null;
     await this.#take(card?.kind === "type" ? card.purpose : "utterance", t, d?.turn ?? null, d ?? undefined);
@@ -608,8 +617,11 @@ export class Controller {
     this.#changed();
   }
 
-  async eraseAll() {
-    this.#epoch++;
+  async eraseAll() { await this.#toConsent(true); }
+  /** Back to the consent page. What is saved on this device stays. */
+  async backToConsent() { await this.#toConsent(false); }
+  async #toConsent(erase         ) {
+    this.#epoch++; this.#sessionOptions = {}; this.#ticket = undefined;
     await this.#hangUp();
     this.#d.media.stop();
     this.#cancelTick(); this.#cancelDone();
@@ -617,7 +629,7 @@ export class Controller {
     this.#attention = new Attention(); this.#gate.reset(); this.#captionsEnd = 0; this.#lastSpeech = null; this.#guide = "off"; this.#dueSeen.clear(); this.#shownHeld = ""; this.#misses = 0; this.#retried = false;
     this.#fresh = null; this.#fixing = null; this.#doubt = null; this.#heardNow = null; this.#asked = ""; this.#holdAway = false; this.#busyTries = 0; this.#released = false;
     await this.#writes;
-    await this.#d.store.erase();
+    if (erase) await this.#d.store.erase();
     this.#phase = "consent";
     this.#changed();
   }
@@ -650,6 +662,7 @@ export class Controller {
         const t = this.#turn;
         if (!t || !t.awaiting) break; // late answer to a turn we already gave up on
         t.awaiting--; t.finalMs = this.#d.clock.now() - t.stoppedAt;
+        if (t.skip) { t.skip--; t.shifts.shift(); break; }
         if (e.text.trim()) { t.texts.push(e.text.trim()); if (typeof e.confidence === "number") t.confidence = Math.min(t.confidence ?? 1, e.confidence); }
         const shift = t.shifts.shift() ?? 0;
         t.segments.push(...e.segments.map((s) => ({ ...s, start: s.start + shift, end: s.end + shift })));
@@ -675,6 +688,7 @@ export class Controller {
   #failed(code        , retryMs                = null, status = 0) {
     const clips = this.#grant?.transport === "clip";
     void this.#hangUp();
+    if (code === "bad_code" && this.#d.codeRefused) return this.#d.codeRefused();
     this.#set({ type: "lost" });
     const watch = this.#watchOption();
     const again         = { id: "reconnect", label: "Reconnect" };
@@ -729,6 +743,7 @@ export class Controller {
     t.cancelTimeout();
     this.#turn = null; this.#partial = "";
     this.#set({ type: "turn_result" });
+    if (t.replaced) { this.#d.media.clipDrop(); this.#syncHeld(); return this.#changed(); }
     const text = t.texts.join(" "), counted = this.#inputSeconds - t.countedFrom;
     // The service counts the pictures it got. Far fewer than were signed: some were lost, and the words can't be trusted.
     const lost = this.#grant?.transport !== "clip" && t.signedMs > 1500 && counted > 0 && (counted * 1000) / t.signedMs < ARRIVED_BELOW;
@@ -779,6 +794,9 @@ export class Controller {
     this.#changed();
   }
 
+  /** A signed sentence is on its way whose words will be used. */
+  #signing() { return this.#facts.turn !== "none" && !this.#turn?.replaced; }
+
   async #understand(line      , openIds          , chosenLineId         , checked = false) {
     this.#batch = { text: line.text, line, openIds, undoIds: [], checked };
     const batch = this.#batch;
@@ -787,7 +805,7 @@ export class Controller {
     if (this.#batch !== batch) return;
     this.#set({ type: "thinking", on: false });
     // A new sentence is on its way: this one is only logged.
-    if (this.#facts.turn !== "none") return;
+    if (this.#signing()) return;
     await this.#carryOut(line, r);
   }
 
@@ -869,7 +887,7 @@ export class Controller {
     }
     const home = this.#houseAnswer(query);
     if (home) return this.#notice(home.title, home.body, "plain", [CLOSE]);
-    if (this.#facts.turn !== "none") return;
+    if (this.#signing()) return;
     const r = this.#find(query, line.id);
     const found = r.result === "found" ? this.#lines.find((l) => l.id === r.id) : undefined;
     if (found) this.#showPlayback(found, query);

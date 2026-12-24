@@ -1,7 +1,7 @@
                                        
 import { NUMBER, parseDuration, toNumber } from "./numbers.js";
-import { clean, composeReply, isQuestion, itemsAskedFor, sentence, splitItems } from "./speech.js";
-import { bind,           } from "./that.js";
+import { answersQuestion, clean, composeReply, isQuestion, itemsAskedFor, leansOnQuestion, sentence, splitItems } from "./speech.js";
+import { bind, candidates,           } from "./that.js";
 
                     
                                                                                                      
@@ -115,8 +115,9 @@ function clause(raw        , ctx               )                {
   if ((m = new RegExp(`^(?:tell|let)\\s+(${names})\\s+(?:know\\s+)?(?:that\\s+)?(.+)$`, "i").exec(t)) || (m = /^(say)[,:]?\s+(?:that\s+)?["']?(.+?)[.!]?["']?$/i.exec(t))) {
     const body = secondPerson(m[2]);
     const who = m[1];
-    // A short answer needs the question it answers. "I'll be late" is short too, but says everything.
-    if (body.split(" ").length <= 3 && !/^(?:i|we|you|he|she|they|it|that|there)(?:'(?:ll|m|re|s|ve|d)|\s)/i.test(body) && ctx.lines.some((l) => l.kind === "said" && isQuestion(l.text))) {
+    // "Seven" or "yes" needs the question it answers. Everything else says enough: the person named who and what, so nothing is asked back.
+    // The same when no recent question fits: then the words are said as they are.
+    if (body.split(" ").length <= 3 && leansOnQuestion(body) && candidates(ctx.lines, ctx.now).some((l) => answersQuestion(body, l.text))) {
       return withLine("reply", quote, ctx, (line) => act({ type: "tell", args: { person: person(who, ctx, line), message: composeReply(body, line.text) }, refs: [line.id], quote }), body);
     }
     return tell(who, body, m[2], ctx, quote);

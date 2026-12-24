@@ -26,14 +26,15 @@ export function entryPage(o                                                     
     about());
 }
 
-/** Shown before anything starts. Both boxes begin empty, every time. */
-export function consentCard(o                                                                                                                                                                                                                                                         )              {
+/** Shown before anything starts. Both boxes begin empty, except when only the code was wrong. */
+export function consentCard(o                                                                                                                                                                                                                                                                                                                                                                                                            )              {
   const adult = h("input", { type: "checkbox", id: "agree-terms" });
   const camera = h("input", { type: "checkbox", id: "agree-camera" });
   const own = o.way === "key", guest = !own && !o.mock, field = own || o.askCode;
   // Not a password field: the browser would offer to save it. The letters are covered by the style sheet.
   const secret = h("input", { type: "text", id: "secret", className: own ? "covered" : "", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-1p-ignore": "", "data-lpignore": "true", "aria-describedby": "secret-about secret-problem" });
   const problem = h("p", { className: "problem", id: "secret-problem", role: "alert" });
+  if (o.refused) { adult.checked = true; camera.checked = o.refused.camera; }
   const start = h("button", { type: "button", className: "primary", on: { click: () => void go(true) } }, o.sample ? "Start with the synthetic signer" : "Start with my camera");
   const without = h("button", { type: "button", on: { click: () => void go(false) } }, "Start without a camera");
   const why = h("p", { className: "small", role: "status" });
@@ -54,6 +55,9 @@ export function consentCard(o                                                   
   for (const e of [adult, camera]) e.addEventListener("change", sync);
   secret.addEventListener("input", () => { problem.textContent = ""; sync(); }); sync();
   const fact = (name                            , title        , text        ) => h("li", {}, icon(name), h("span", {}, h("strong", {}, title), " ", text));
+  // Once the field is on the page, so that the reason is read out and the cursor is there.
+  const refused = o.refused;
+  if (refused) setTimeout(() => { problem.textContent = refused.why; secret.focus(); });
   return h("main", { className: "consent", "aria-labelledby": "consent-title" },
     h("div", { className: "consent-top" }, h("p", { className: "brand" }, "Eyeline"), storedBadge()),
     h("p", { className: "lead" }, "One screen for a home that signs and speaks."),
@@ -69,7 +73,7 @@ export function consentCard(o                                                   
           guest ? fact("trash", "Your choice.", "Taking part is up to you, and you can stop at any time. You can ask us to have the data of your try deleted: tell the person who invited you the day and time.") : null)),
       h("section", { className: "agree" },
         field ? h("div", { className: "secret" }, h("label", { for: "secret" }, own ? "Your Sign-Speak API key" : "Access code"), secret, problem,
-          h("p", { className: "small", id: "secret-about" }, own ? "It goes straight from this page to api.sign-speak.com and nowhere else. It is not saved, and our server never sees it. Closing or reloading the tab removes it. Live use counts on your Sign-Speak account." : o.mock ? "The simulated version works without one." : "It is in the invitation you got from us.")) : null,
+          h("p", { className: "small", id: "secret-about" }, own ? "It goes straight from this page to api.sign-speak.com and nowhere else. It is not saved, and our server never sees it. Closing or reloading the tab removes it. Live use counts on your Sign-Speak account." : o.mock ? "The simulated version works without one." : "It is in the invitation you got from us. This page keeps it in its memory, also when you reload. \"Erase all and leave\" removes it.")) : null,
         h("label", { className: "check", for: "agree-terms" }, adult, h("span", {}, "I am 18 or older and agree to Sign-Speak's ", link("https://www.sign-speak.com/legal/customer", "EULA"), " and ", link("https://www.sign-speak.com/legal/privacy", "Privacy Policy"), ".")),
         h("label", { className: "check", for: "agree-camera" }, camera, h("span", {}, guest ? "I take part by choice, and I agree to this camera use." : "I agree to this camera use.")),
         h("div", { className: "row" }, start, o.sample ? null : without), why,
@@ -83,6 +87,7 @@ export function consentCard(o                                                   
         h("li", {}, "The file is deleted at Sign-Speak afterwards. Its records of translations and generated speech stay there; we can't delete them."),
         h("li", {}, "What your sentence means, and which note answers a question, is worked out on this device. No other company gets your words."),
         own ? h("li", {}, "With your own key, our server is not part of the live version. This page talks to Sign-Speak directly. A key made only for this, and deleted afterwards, is the careful way.") : null,
+        guest ? h("li", {}, "Your access code stays in this page's memory and goes only to our server. Reloading or closing the tab hands it to the browser's storage for this tab, so that a reload does not ask again. \"Erase all and leave\" removes it. A link that carries the code may stay in your browser's history.") : null,
         h("li", {}, "The recorded session needs no camera and sends nothing."))),
     about());
 }

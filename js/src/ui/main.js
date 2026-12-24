@@ -17,6 +17,7 @@ import { BrowserStore } from "../media/store.js";
 import { Vision } from "../media/vision.js";
 import { RECORDED_SIGNER } from "../config/recorded.js";
 import { SENTENCES } from "../config/sentences.js";
+import { accessCode, forgetAccessCode, openAccessCode, setAccessCode } from "./access-code.js";
 import { band } from "./bands.js";
 import { consentCard, entryPage, storedBadge,          } from "./consent.js";
 import { h } from "./dom.js";
@@ -37,9 +38,10 @@ const recorder = new ClipRecorder(() => camera.recorded());
  * k=code, scenario=name (simulation only), sample=a.mp4,b.mp4 (synthetic signer), tape=1 (offer to save this visit as a recording).
  */
 const params = new URLSearchParams(location.hash.slice(1));
+openAccessCode(params.get("k"));
 /** The code leaves the address bar at once, so that a shared screen or a video does not show it. A reload of this tab still knows it. */
-let code = params.get("k") ?? (history.state                            )?.code ?? "";
-if (params.has("k")) { params.delete("k"); history.replaceState({ code }, "", `${location.pathname}${location.search}${String(params) ? `#${decodeURIComponent(String(params))}` : ""}`); }
+if (params.has("k")) { params.delete("k"); history.replaceState(null, "", `${location.pathname}${location.search}${String(params) ? `#${decodeURIComponent(String(params))}` : ""}`); }
+else if (history.state) history.replaceState(null, ""); // an earlier version of this page kept the code there
 const samples = (params.get("sample") ?? "").split(",").filter((s) => /^[\w-]+\.(?:mp4|webm)$/.test(s));
 const taping = params.get("tape") === "1";
 
@@ -74,9 +76,9 @@ const deps       = {
     else channel = new MockChannel({ clock: systemClock, scenario: asScenario(grant.transport === "mock" ? grant.scenario : ""), onSimSpeech: (cb) => mixer.onHousemate(cb) });
     return tape ? tape.channel(channel) : channel;
   },
-  openClips: () => new ClipChannel({ clock: systemClock, api: clipApi, take: () => recorder.take(), code }),
+  openClips: () => new ClipChannel({ clock: systemClock, api: clipApi, take: () => recorder.take(), code: accessCode() }),
   onInput: (i) => tape?.input(i),
-  watch: () => void watch(), ownKey: () => !!own,
+  watch: () => void watch(), ownKey: () => !!own, codeRefused: () => void codeRefused(),
   media: {
     async startCamera() {
       if (samples.length) { await camera.startSample(`samples/${samples[0]}`); camera.track(); return; }
@@ -118,29 +120,38 @@ function dropKey() { own?.forget(); own = null; }
 /** Hangs up while the key still works, then starts the page anew: nothing of the key is left in memory. */
 async function forgetKey() {
   await Promise.race([controller.leave(), new Promise((ok) => { setTimeout(ok, 1500); })]);
-  dropKey(); location.reload();
+  dropKey(); forgetAccessCode(); location.reload();
+}
+/** Back to the field, with the reason next to it. The person agreed a moment ago, on this page: the boxes stay as they were. */
+let agreedCamera = false;
+async function codeRefused() {
+  const why = accessCode() ? "That code was not accepted. Check it and try again." : "Enter your access code to start.";
+  forgetAccessCode(); screen = null;
+  await controller.backToConsent();
+  await showConsent("code", { camera: agreedCamera, why });
 }
 
-async function showConsent(way     ) {
+async function showConsent(way     , refused                                   ) {
   screen = null; look = "camera";
   document.body.dataset.status = "consent";
-  if (way === "code") {
+  if (way === "code" && !(refused && health)) {
     root.replaceChildren(h("p", { className: "loading" }, "Opening Eyeline"));
     try { health = await server.health(); } catch { health = null; }
     if (!health?.ready) return message("Access codes don't work right now", "Our server is not reachable or not set up. Your own Sign-Speak key and the recorded session work without it.");
-  } else health = null;
+  } else if (way === "key") health = null;
   const mock = way === "code" && health?.mode === "mock";
   // While someone reads the page. A failure shows up when the camera starts.
   void vision.prepare().catch(() => {});
   root.replaceChildren(consentCard({
-    way, mock, sample: samples.length > 0, askCode: !code && !samples.length, onBack: showEntry,
+    way, mock, sample: samples.length > 0, askCode: !accessCode() && (!samples.length || !!refused), refused, onBack: showEntry,
     onStart: async ({ camera: useCamera, secret }) => {
       mixer.open();
       if (way === "key") {
         const mine = new DirectApi(secret);
         try { await mine.check(); } catch (e) { const f = e              ; if (f.code === "bad_key") return "Sign-Speak did not accept this key. Please check it."; if (f.status === 0) return "Sign-Speak can't be reached. Please check the connection."; if (f.status === 403) return "Sign-Speak knows this key but does not allow it here. It has to be a secret key with access to IRIS 5."; }
         own = mine;
-      } else if (secret) { code = secret; history.replaceState({ code }, ""); }
+      } else if (secret) setAccessCode(secret);
+      agreedCamera = useCamera;
       tape = taping ? new TapeRecorder(systemClock, mock ? "mock" : "live") : null;
       const c = tape ? tape.controls(controller) : controller;
       const top = h("div", { id: "top-bands" },
@@ -152,7 +163,7 @@ async function showConsent(way     ) {
       root.replaceChildren(screen.el);
       screen.render(controller.view());
       screen.el.querySelector             ("#stage") .focus();
-      void controller.start({ camera: useCamera, guide: !samples.length, code: own ? undefined : code || undefined, scenario: params.get("scenario") ?? undefined });
+      void controller.start({ camera: useCamera, guide: !samples.length, code: own ? undefined : accessCode() || undefined, scenario: params.get("scenario") ?? undefined });
       return null;
     },
   }));
@@ -206,7 +217,7 @@ let cameraOn = false;
 controller.subscribe((v) => {
   // A simulated head direction chosen before the camera was ready applies once it is.
   if (v.facts.camera !== cameraOn) { cameraOn = v.facts.camera; if (cameraOn && look !== "camera") queueMicrotask(() => setLook(look)); }
-  if (v.phase === "home") screen?.render(v); else if (screen) { code = ""; history.replaceState(null, ""); showEntry(); } // "Erase all" also forgets the access code
+  if (v.phase === "home") screen?.render(v); else if (screen) { forgetAccessCode(); showEntry(); } // "Erase all" also forgets the access code
   camera.steady(v.facts.turn !== "none");
   sampleSigner?.onView(v);
   // During the visit the simulation reads the sentence of the step, however often someone signs.
@@ -226,4 +237,4 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("hashchange", () => { if (new URLSearchParams(location.hash.slice(1)).has("k")) location.reload(); });
 window.addEventListener("pagehide", () => { void controller.leave(); dropKey(); });
 document.addEventListener("visibilitychange", () => controller.setHidden(document.hidden));
-if (code || samples.length || params.has("scenario")) void showConsent("code"); else showEntry();
+if (accessCode() || samples.length || params.has("scenario")) void showConsent("code"); else showEntry();

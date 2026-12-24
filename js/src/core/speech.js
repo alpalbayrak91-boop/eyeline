@@ -52,12 +52,19 @@ export const asTime = (s        ) => TIME.exec(clean(s).replace(/[.?!]+$/, ""))?
 
 const PLACE = /^(?:in|on|at|under|behind|by|next to|inside|near|over|upstairs|downstairs|outside)\b/i;
 
+const YES_NO = /^(?:yes|no|sure|okay|ok|not (?:yet|now)|maybe|later)\b/i;
+/** "Seven", "yes" and "on the desk" need the question they answer. "Dinner is ready" and "pizza" are said as they are. */
+export function leansOnQuestion(answer        )          {
+  const a = clean(answer).replace(/[.!]+$/, "");
+  return asTime(a) !== null || YES_NO.test(a) || PLACE.test(a);
+}
+
 /** Could this short answer belong to this line? "seven" fits "what time is dinner", not "can you add milk". */
 export function answersQuestion(answer        , text        )          {
   const qs = sentences(text).filter((s) => isQuestion(s)).map((s) => s.replace(/^(?:(?:and|so|hey|oh|okay|ok|also|but)[, ]+)+/i, ""));
   const a = clean(answer).replace(/[.!]+$/, "");
   if (asTime(a)) return qs.some((q) => /^(?:what time|when|how (?:many|long|much))\b/i.test(q));
-  if (/^(?:yes|no|sure|okay|ok|not (?:yet|now)|maybe|later)\b/i.test(a)) return qs.some((q) => !/^(?:what|when|where|who|why|how|which)\b/i.test(q));
+  if (YES_NO.test(a)) return qs.some((q) => !/^(?:what|when|where|who|why|how|which)\b/i.test(q));
   if (PLACE.test(a)) return qs.some((q) => /^where\b/i.test(q));
   return qs.length > 0;
 }
