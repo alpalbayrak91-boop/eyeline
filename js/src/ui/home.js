@@ -52,6 +52,7 @@ export class HomeScreen {
   #sendText = h("span", { className: "sending" });
   #view              = null;
   #recorded = false;
+  #logHeight = -1;
   #mock = false;
   shortcuts = true;
   #zoomed = false;
@@ -243,11 +244,34 @@ export class HomeScreen {
             l.clipId ? h("button", { type: "button", className: "play", "data-key": `play-${l.id}`, "aria-label": `Play my signing: ${l.keep ?? l.text}`, on: { click: () => this.#c.playLine(l.id) } }, icon("play"), h("span", {}, "Play my signing")) : null,
             v.undoable.filter((u) => u.lineId === l.id).slice(0, 1).map((u) => h("button", { type: "button", className: "quiet", "data-key": `log-undo-${u.id}`, on: { click: () => this.#c.undoLast(u.id) } }, "Undo")))),
       ]) : [h("li", { className: "small" }, "Nothing said or signed yet.")]);
-    if (changed) this.#log.scrollTop = this.#log.scrollHeight;
+    if (changed && !this.#recorded) this.#log.scrollTop = this.#log.scrollHeight;
     this.#holdRegion.render([v.holdAway, v.facts.camera, v.heldIds.length].join(), () => [
       h("button", { type: "button", role: "switch", "aria-checked": String(v.holdAway), "data-key": "hold-away", disabled: !v.facts.camera && !v.holdAway, title: "Uses the direction of your face, on this device only", on: { click: () => this.#c.setHoldAway(!v.holdAway) } }, h("span", { className: "knob", "aria-hidden": "true" }), h("span", {}, "Hold what is said while I look away"), h("strong", {}, v.holdAway ? "On" : "Off")),
       v.heldIds.length ? h("button", { type: "button", "data-key": "held", on: { click: () => this.#c.openHeld() } }, `Show what waits (${v.heldIds.length})`) : null]);
     this.#eraseRegion.render(String(!!v.lines.length), () => [h("button", { type: "button", className: "quiet", "data-key": "erase-log", disabled: !v.lines.length, on: { click: () => void this.#c.eraseLog() } }, icon("trash"), h("span", {}, "Erase house log"))]);
+    // After the boxes around the list have their size: they decide where its top edge falls.
+    if (this.#recorded && (changed || this.#log.clientHeight !== this.#logHeight)) this.#clearEdge();
+  }
+  /**
+   * A recording moves its log by itself, so the reader should not meet the lower half of a line at the top: the list ends with the newest
+   * row, and a line of writing or a button of which less than half would show under the top edge goes out of sight, with that much room
+   * below the newest row. What could be read stays where it was: nothing of an older row is given up to make the list start with a whole row.
+   */
+  #clearEdge() {
+    const log = this.#log;
+    log.style.paddingBottom = ""; log.scrollTop = log.scrollHeight;
+    this.#logHeight = log.clientHeight;
+    const edge = log.getBoundingClientRect().top;
+    let to = edge, end = edge;
+    for (const e of log.querySelectorAll("p, button")) {
+      const r = e.getBoundingClientRect(), line = (e.tagName === "P" && parseFloat(getComputedStyle(e).lineHeight)) || r.height, into = (to - r.top) % line;
+      end = r.bottom;
+      // The edge is inside this one, past the middle of a line of it (a button is one line).
+      if (to - r.top > 1 && r.bottom > to + 1 && into > line / 2) to = Math.min(r.bottom, to - into + line);
+    }
+    const by = Math.ceil(to - edge);
+    // Never the end of the newest row: that stays in view, as before.
+    if (by > 0 && to < end - 1) { log.style.paddingBottom = `${(parseFloat(getComputedStyle(log).paddingBottom) || 0) + by}px`; log.scrollTop += by; }
   }
 
   #renderStrip(v      ) {

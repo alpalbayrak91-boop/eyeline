@@ -165,7 +165,7 @@ async function showConsent(way     , refused                                   )
   void vision.prepare().catch(() => {});
   root.replaceChildren(consentCard({
     way, mock, sample: samples.length > 0, askCode: !accessCode() && (!samples.length || !!refused), refused, invited: way === "code" && isInvited(), onBack: showEntry,
-    onStart: async ({ camera: useCamera, secret }) => {
+    onStart: async ({ camera: useCamera, ticked, secret }) => {
       if (typeof RTCPeerConnection === "undefined" || !HTMLCanvasElement.prototype.captureStream) return "This browser can't run the live version. Try the newest Chrome, Edge or Safari, or watch the recorded session.";
       mixer.open();
       if (way === "key") {
@@ -173,7 +173,7 @@ async function showConsent(way     , refused                                   )
         try { await mine.check(); } catch (e) { const f = e              ; if (f.code === "bad_key") return "Sign-Speak did not accept this key. Please check it."; if (f.status === 0) return "Sign-Speak can't be reached. Please check the connection."; if (f.status === 403) return "Sign-Speak knows this key but does not allow it here. It has to be a secret key with access to IRIS 5."; }
         own = mine;
       } else if (secret) setAccessCode(secret);
-      agreedCamera = useCamera;
+      agreedCamera = ticked;
       tape = taping ? new TapeRecorder(systemClock, mock ? "mock" : "live") : null;
       const c = tape ? tape.controls(controller) : controller;
       const top = h("div", { id: "top-bands" },
@@ -220,9 +220,11 @@ async function watch() {
   const stop = (on         ) => { paused = on; setText(pause, on ? "Resume" : "Pause"); person.pause(on); };
   const signer = RECORDED_SIGNER;
   const noteVideo = fetch(signer.clips.note).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
-  const player             = new Controller(tapeDeps(t, clock, () => player, () => { over = true; stopNext = false; stop(false); end.textContent = "The recording is over."; const had = [pause, next].includes(document.activeElement                     ); pause.hidden = next.hidden = true; setText(again, "Watch again"); setText(leaveIt, "Back to the start"); person.finish(); if (had) again.focus(); },
+  const player             = new Controller(tapeDeps(t, clock, () => player, () => { over = true; stopNext = false; stop(false); end.replaceChildren(more("The recording is over.")); const had = [pause, next].includes(document.activeElement                     ); pause.hidden = next.hidden = true; setText(again, "Watch again"); setText(leaveIt, "Back to the start"); person.finish(); if (had) again.focus(); },
     () => noteVideo));
-  const end = h("span", {}, `${live ? `Made on ${madeOn}, with Sign-Speak's avatar. ` : "Simulated recognition. "}No sound. Looks away are scripted, some waits are shorter or longer.`);
+  // A phone has room for two words more than the title: that there is no sound. The rest is in `more`, which it leaves out.
+  const more = (text        ) => h("span", { className: "more" }, text);
+  const end = h("span", {}, more(live ? `Made on ${madeOn}, with Sign-Speak's avatar. ` : "Simulated recognition. "), "No sound.", more(" Looks away are scripted, some waits are shorter or longer."));
   const leave = () => { void player.leave(); location.reload(); };
   const pause = h("button", { type: "button", id: "pause", on: { click: () => { stopNext = false; stop(!paused); } } }, "Pause");
   const next = h("button", { type: "button", id: "next-step", on: { click: () => void skip() } }, "Next step");

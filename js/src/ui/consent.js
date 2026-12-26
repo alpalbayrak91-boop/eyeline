@@ -3,7 +3,7 @@ import { RECORDED_SIGNER } from "../config/recorded.js";
 import { DirectApi } from "../media/direct.js";
 import { h, icon } from "./dom.js";
 
-                                                                                                       
+                                                                                                                                                                                              
 const link = (href        , text        ) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 
 /** On every screen. It speaks of the house log only: what streams while you sign is said next to the camera. */
@@ -68,7 +68,7 @@ export function consentCard(o                                                   
   const go = async (useCamera         ) => {
     const value = secret.value.trim();
     busy = true; problem.textContent = ""; sync();
-    const wrong = await o.onStart({ camera: useCamera, secret: value });
+    const wrong = await o.onStart({ camera: useCamera, ticked: camera.checked, secret: value });
     // Once it works, the key is only where the requests are made.
     if (!wrong) { secret.value = ""; return; }
     busy = false; sync(); show(wrong);
@@ -91,7 +91,7 @@ export function consentCard(o                                                   
           fact("away", "Face direction.", "Worked out on this device. Not stored, not sent."),
           fact("speaker", "Sound.", "Captions start off. They send everyone's speech to Sign-Speak. Ask the room first."),
           fact("alert", "Sign-Speak", "keeps what it gets and may train its AI with it."),
-          o.mock ? null : fact("clock", "Live use is limited.", own ? "It uses the credit of your Sign-Speak account." : "An access code has a daily time limit."),
+          o.mock ? null : fact("clock", "Live use is limited.", own ? "It uses the credit of your Sign-Speak account." : o.invited ? "Your invitation has a daily time limit." : "An access code has a daily time limit."),
           guest ? fact("trash", "Your choice.", "Taking part is up to you, and you can stop at any time. You can ask us to have the data of your try deleted: tell the person who invited you, or who posted the link, the day and time. Or write only the day and time at ", link("https://github.com/alpalbayrak91-boop/eyeline/issues", "eyeline/issues"), ", which everyone can read.") : null)),
       h("section", { className: "agree" },
         field ? h("div", { className: "secret" }, h("label", { for: "secret" }, own ? "Your Sign-Speak API key" : "Access code"), secret, problem,

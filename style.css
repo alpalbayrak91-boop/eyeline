@@ -222,6 +222,9 @@ button.first .n { color: var(--text); }
 @media (min-width: 1024px) { .entry { gap: 9px; padding-top: 14px; } .entry .runs ul { grid-template-columns: 4fr 9fr 4fr; } .entry .runs li { font-size: 16px; line-height: 1.35; } .entry .runs { gap: 4px; } }
 @media (min-width: 1024px) and (max-height: 760px) { .entry { gap: 6px; padding-top: 8px; } .entry .scene li { font-size: 16px; } .entry .way { padding: 10px 14px; gap: 6px; font-size: 16px; } }
 .shot.signer { background: #a3a6a7; } .shot.signer > img { object-fit: contain; object-position: right; }
+/* Pictures in one column: each keeps the width it has on a wide screen, so that the frame of the product is not cut down to a strip. From a tablet up, its sentence stands next to it. */
+@media (max-width: 1023px) { .shot { max-width: 360px; } }
+@media (min-width: 601px) and (max-width: 1023px) { .scene li { grid-template-columns: 360px 1fr; column-gap: 18px; align-items: center; } }
 
 /* Recorded session on a phone: the page itself does not scroll. The card's text scrolls if it has to, and what is about to be said or saved, with its buttons, stays in view above the person at the screen. */
 @media (max-width: 600px) {
@@ -229,7 +232,7 @@ button.first .n { color: var(--text); }
   #home.recorded #log { display: none; }
   #home.recorded header { position: static; padding: 0; }
   #home.recorded #strip.watching { position: static; }
-  #home.recorded .band.recorded span { display: none; }
+  #home.recorded .band.recorded .more { display: none; }
   .recorded #stage { min-height: 0; padding: 4px; gap: 10px; }
   .recorded #card { min-height: 0; } .recorded #heard, .recorded #partial, .recorded #idle { flex: none; }
   .recorded .card, .recorded .card .body { gap: 8px; } .recorded .card .body { overflow: auto; min-height: 48px; }
